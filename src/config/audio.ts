@@ -39,18 +39,26 @@ export const AUDIO_CONFIG = {
 
   sfx: {
     lightHit: {
-      files: [assetPath('assets/audio/sfx/light_hit_1.ogg'), assetPath('assets/audio/sfx/light_hit_2.ogg')],
-      volume: 0.72,
-      pitchMin: 0.92,
+      files: [
+        assetPath('assets/audio/sfx/punch_hit_1.mp3'),
+        assetPath('assets/audio/sfx/punch_hit_2.mp3'),
+        assetPath('assets/audio/sfx/punch_hit_3.mp3'),
+      ],
+      volume: 0.86,
+      pitchMin: 0.94,
       pitchMax: 1.12,
       volJitter: 0.08,
-      cooldownMs: 35,
+      cooldownMs: 40,
     },
     heavyHit: {
-      files: [assetPath('assets/audio/sfx/heavy_hit_1.ogg'), assetPath('assets/audio/sfx/heavy_hit_2.ogg')],
-      volume: 0.88,
-      pitchMin: 0.88,
-      pitchMax: 1.04,
+      files: [
+        assetPath('assets/audio/sfx/punch_hit_1.mp3'),
+        assetPath('assets/audio/sfx/punch_hit_2.mp3'),
+        assetPath('assets/audio/sfx/punch_hit_3.mp3'),
+      ],
+      volume: 0.96,
+      pitchMin: 0.82,
+      pitchMax: 0.96,
       volJitter: 0.06,
       cooldownMs: 60,
     },

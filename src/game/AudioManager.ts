@@ -297,8 +297,8 @@ export class AudioManager {
       return;
     }
 
-    if (event === 'lightHit' || event === 'heavyHit') {
-      this.playPunchyHit(event === 'heavyHit');
+    if (event === 'heavyHit') {
+      this.playPunchyHit(true);
     }
 
     const src = this.ctx.createBufferSource();
