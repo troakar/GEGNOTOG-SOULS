@@ -24,7 +24,7 @@ import { SPRITE_PROFILES } from './game/SpriteAnimator';
 
 const TW = 1080;
 const TH = 1920;
-const DURATION = 19.0;
+const DURATION = 19.5;
 
 interface TrailerStage {
   name: string;
@@ -350,12 +350,13 @@ export function startTrailerMode(
   camera.maxZ = 140;
 
   const effects = new Effects(scene);
+  const bossIdxById = (id: string) => Math.max(0, BOSS_ROSTER.findIndex((b) => b.id === id));
   const stages: TrailerStage[] = [
-    { name: 'roma', levelIdx: 0, bossIdx: 0 },
-    { name: 'dasha', levelIdx: 1, bossIdx: 1 },
-    { name: 'anekim', levelIdx: 2, bossIdx: 2 },
-    { name: 'troakar', levelIdx: 3, bossIdx: 3 },
-    { name: 'gognitog', levelIdx: 5, bossIdx: 4 },
+    { name: 'roma', levelIdx: 0, bossIdx: bossIdxById('roma') },
+    { name: 'dasha', levelIdx: 1, bossIdx: bossIdxById('dasha') },
+    { name: 'anekim', levelIdx: 2, bossIdx: bossIdxById('anekim') },
+    { name: 'troakar', levelIdx: 3, bossIdx: bossIdxById('troakar') },
+    { name: 'gognitog', levelIdx: 5, bossIdx: bossIdxById('gognitog') },
   ];
 
   // Shared hero/boss rig reused across cuts
@@ -531,6 +532,7 @@ export function startTrailerMode(
     fill: string,
     stroke = '#000',
     lw = 10,
+    maxWidth?: number,
   ) => {
     ctx.font = font;
     ctx.textAlign = 'center';
@@ -538,10 +540,10 @@ export function startTrailerMode(
     if (lw > 0) {
       ctx.lineWidth = lw;
       ctx.strokeStyle = stroke;
-      ctx.strokeText(text, x, y);
+      ctx.strokeText(text, x, y, maxWidth);
     }
     ctx.fillStyle = fill;
-    ctx.fillText(text, x, y);
+    ctx.fillText(text, x, y, maxWidth);
   };
 
   const drawStamp = (text: string, y: number, angle = -0.14, color = '#ff2b2b') => {
@@ -596,8 +598,10 @@ export function startTrailerMode(
     effects.update(dt);
 
     // Update 3D scene & camera per storyboard timeline
-    let titleBig = '';
-    let titleSub = '';
+    let topHeader = '';
+    let quoteText = '';
+    let calloutText = '';
+    let calloutColor = '#ff3b2f';
     let invert = false;
     let blackScene = false;
     let chromaPx = 0;
@@ -619,9 +623,14 @@ export function startTrailerMode(
       camera.setTarget(new Vector3(0, 4.2 + u * 2.5, 11));
       camera.rotation.z = (u - 0.5) * 0.2;
       camera.fov = 1.05 - u * 0.14;
-      titleBig = 'НО ВАС НЕ ПОЗВАЛИ.';
+      if (t >= 3.9) {
+        fireOnce('pre_drop_flash', () => triggerCut('#ffffff', 28));
+        quoteText = 'ПРОРВИТЕСЬ СИЛОЙ.';
+      } else {
+        quoteText = 'ВАС В СПИСКЕ НЕТ.';
+      }
     } else if (t < 5.8) {
-      loadStage('roma', 0, 0);
+      loadStage('roma', 0, bossIdxById('roma'));
       fireOnce('roma_cut', () => {
         audio.sfxSubDrop();
         audio.sfxWhoosh();
@@ -630,14 +639,23 @@ export function startTrailerMode(
       const u = (t - 4.2) / 1.6;
       camera.position.set(Math.sin(u * 2.4) * 2.4, 3.3, -11.8 + u * 4.8);
       camera.setTarget(new Vector3(0, 3.4, 0));
+      camera.rotation.z = 0;
       camera.fov = 0.92;
-      danteMesh.setEnabled(true);
-      danteMesh.position.set(4.5 - u * 2.4, 2.8 + Math.sin(u * Math.PI) * 2.4, -0.8);
+      if (t >= 5.2) {
+        danteMesh.setEnabled(true);
+        const du = Math.min(1, (t - 5.2) / 0.5);
+        danteMesh.position.set(5.2 - du * 3.1, 2.8 + Math.sin(du * Math.PI) * 2.2, -0.8);
+      }
+      if (t >= 5.3) {
+        fireOnce('dante_pop', () => triggerCut('#ff3b2f', 36));
+        calloutText = 'DANTE: RAGNAROK';
+        calloutColor = '#ff3b2f';
+      }
       rig.updateAnimation(dt, 0.8, Math.sin(t * 9) * 4, true);
-      titleBig = 'РОМА';
-      titleSub = 'ШАМАН LINUX • DANTE: RAGNAROK';
+      topHeader = 'РОМА · СОБСТВЕННИК ПОМЕЩЕНИЯ';
+      quoteText = '«РАЗУЙТЕСЬ. ТАПОК НЕТ.»';
     } else if (t < 7.4) {
-      loadStage('dasha', 1, 1);
+      loadStage('dasha', 1, bossIdxById('dasha'));
       fireOnce('dasha_cut', () => {
         audio.sfxWhoosh();
         triggerCut('#ff5fa2', 30);
@@ -645,6 +663,7 @@ export function startTrailerMode(
       const u = (t - 5.8) / 1.6;
       camera.position.set(-5.8 + u * 11.6, 3.4, -9.8);
       camera.setTarget(new Vector3(0, 3.1, 0));
+      camera.rotation.z = 0;
       camera.fov = 0.9;
       yarnMesh.setEnabled(true);
       yarnMesh.position.set(-3.2 + u * 6.4, 2.4, -2.5);
@@ -652,10 +671,15 @@ export function startTrailerMode(
       nyusyaMesh.setEnabled(true);
       nyusyaMesh.position.set(3.2 - u * 5.2, 1.6 + Math.abs(Math.sin(u * Math.PI * 4)) * 2.2, -1.6);
       rig.updateAnimation(dt, 0.9, 5, true);
-      titleBig = 'ДАША';
-      titleSub = 'ТКАЧИХА СУДЕБ • КИНЕТИЧЕСКАЯ ПРЯЖА';
+      topHeader = 'ДАША · ОТДЕЛ ТРИКОТАЖА';
+      quoteText = '«СТОЙТЕ СМИРНО. СЕЙЧАС ПОДОШЬЁМ.»';
+      if (t >= 6.6) {
+        fireOnce('nyusya_flash', () => triggerCut('#ff82c4', 24));
+        calloutText = 'НЮСЯ · НЕ ГЛАДИТЬ';
+        calloutColor = '#ff82c4';
+      }
     } else if (t < 9.2) {
-      loadStage('anekim', 2, 2);
+      loadStage('anekim', 2, bossIdxById('anekim'));
       fireOnce('anekim_cut', () => {
         audio.sfxWhoosh();
         triggerCut('#46e09e', 30);
@@ -674,8 +698,8 @@ export function startTrailerMode(
       orbMesh.setEnabled(true);
       orbMesh.position.set(Math.cos(t * 5) * 2.6, 2.2, -3.2);
       rig.updateAnimation(dt, 0.9, 4, true);
-      titleBig = 'АНЕКИМ';
-      titleSub = 'SPECIAL GUEST';
+      topHeader = 'АНЕКИМ · SPECIAL GUEST';
+      quoteText = '«МАГИЯ НЕ ПОДТВЕРЖДЕНА. ИДИТЕ НАХУЙ.»';
       if (t >= 8.5) {
         fireOnce('stamp_slam', () => {
           audio.sfxStampSlam();
@@ -685,7 +709,7 @@ export function startTrailerMode(
         stampY = TH * 0.46;
       }
     } else if (t < 11.0) {
-      loadStage('troakar', 3, 3);
+      loadStage('troakar', 3, bossIdxById('troakar'));
       fireOnce('troakar_cut', () => {
         audio.sfxWhoosh();
         triggerCut('#c98aff', 34);
@@ -694,15 +718,20 @@ export function startTrailerMode(
       const a = u * 1.8;
       camera.position.set(Math.sin(a) * (6.2 + u * 4), 3.1 + u * 1.5, -Math.cos(a) * (6.8 + u * 4));
       camera.setTarget(new Vector3(0, 3.2, 0));
+      camera.rotation.z = 0;
       camera.fov = 0.96 + u * 0.16;
       mascotMesh.setEnabled(true);
       mascotMesh.position.set(3.2 * Math.sin(u * 2.5 + 0.5), 3.6 + Math.abs(Math.sin(u * Math.PI * 3)) * 1.6, 1.5);
       rig.updateAnimation(dt, 1.0, Math.sin(t * 12) * 5, true);
       chromaPx = 6;
-      titleBig = 'TROAKAR';
-      titleSub = 'DIVINE 26 • 1С: ПРОБУЖДЁННЫЙ';
+      topHeader = 'TROAKAR · DIVINE 26';
+      quoteText = '«БАЗА ДАННЫХ ПОВРЕЖДЕНА. ВАМ ПИЗДЕЦ.»';
+      if (t >= 10.0) {
+        calloutText = '1С: ОШИБКА ПРОВЕДЕНИЯ ДОКУМЕНТА';
+        calloutColor = '#ffe052';
+      }
     } else if (t < 13.5) {
-      loadStage('gognitog', 5, 4);
+      loadStage('gognitog', 5, bossIdxById('gognitog'));
       if (t >= 11.2) {
         fireOnce('gog_drop', () => {
           audio.sfxSubDrop();
@@ -722,14 +751,15 @@ export function startTrailerMode(
       const zoom = t < 11.2 ? 0.02 : Math.pow((t - 11.2) / 2.3, 1.25);
       camera.position.set(0, 3.8 + zoom * 0.5, -13.5 + zoom * 9.8);
       camera.setTarget(new Vector3(0, 3.7, 0));
+      camera.rotation.z = 0;
       camera.fov = 0.98 - zoom * 0.2;
       rig.updateAnimation(dt, 0.4, 0, true);
       chromaPx = t >= 11.2 ? 10 + zoom * 10 : 3;
       glitchSlices = t >= 11.2 ? 4 : 0;
-      titleBig = 'ГОГНИТОГ';
-      titleSub = 'АВТОНОМНЫЙ МОДУЛЬ • NET NALA';
+      topHeader = 'ГОГНИТОГ · АДМИНИСТРАЦИЯ';
+      quoteText = t >= 11.9 ? '«ЕЁ ВСЁ РАВНО НЕТ.»' : '«ОСТАВЬТЕ НАЛИЧНОСТЬ.»';
     } else if (t < 15.8) {
-      const idx = Math.floor((t - 13.5) / 0.18);
+      const idx = Math.floor((t - 13.5) / 0.25);
       const st = stages[idx % stages.length];
       if (idx !== lastStaccatoIdx) {
         lastStaccatoIdx = idx;
@@ -744,9 +774,16 @@ export function startTrailerMode(
       invert = idx % 3 === 1;
       chromaPx = 14;
       glitchSlices = 8;
-      const stamps = ['ПРОПИСАН', 'ПОСТИРОНИЯ', 'НЕТ НАЛА', 'DIVINE 26', 'ОЛИВЬЕ'];
+      const stamps = [
+        'КВАРТИРА НА УДЕЛЬНОЙ',
+        'ЧИСТИЛИЩЕ OZON',
+        'ЗАЛ ДЕНДУРА',
+        'ПРОПИСАН',
+        'ОЛИВЬЕ НА БАЛАНСЕ',
+        'ДОСТУП ЗАКРЫТ',
+      ];
       stampText = stamps[idx % stamps.length];
-      stampY = TH * (0.35 + ((idx * 37) % 30) / 100);
+      stampY = TH * 0.48;
     } else {
       blackScene = true;
       fireOnce('cta_sub', () => audio.sfxSubDrop());
@@ -819,29 +856,40 @@ export function startTrailerMode(
       );
       ctx.restore();
     } else if (t >= 15.8) {
-      drawTextShadow('GOGNITOG HOUSE:', TW / 2, TH * 0.36, 'bold 68px Georgia, serif', '#d5b470', '#000', 0);
-      drawTextShadow('THE UNINVITED', TW / 2, TH * 0.44, 'bold 92px Georgia, serif', '#fff3d4', '#000', 0);
-      ctx.fillStyle = '#a81e1e';
+      drawTextShadow('GOGNITOG', TW / 2, TH * 0.38, 'bold 116px Georgia, serif', '#fff3d4', '#000', 0);
+      drawTextShadow('THE LAST OLIVIER', TW / 2, TH * 0.45, 'bold 62px Georgia, serif', '#d5b470', '#000', 0);
+      ctx.fillStyle = '#6e1414';
       ctx.strokeStyle = '#d5b470';
-      ctx.lineWidth = 6;
-      ctx.fillRect(140, TH * 0.54 - 58, TW - 280, 116);
-      ctx.strokeRect(140, TH * 0.54 - 58, TW - 280, 116);
-      drawTextShadow('ВЫБЕЙ СВОЙ ПРОПУСК', TW / 2, TH * 0.54, '900 46px system-ui, sans-serif', '#fff5de', '#000', 0);
+      ctx.lineWidth = 4;
+      ctx.fillRect(80, TH * 0.56 - 68, TW - 160, 136);
+      ctx.strokeRect(80, TH * 0.56 - 68, TW - 160, 136);
+      drawTextShadow('ПРОПУСК ВЫДАЁТСЯ ТОЛЬКО', TW / 2, TH * 0.56 - 22, '900 38px system-ui, sans-serif', '#fff5de', '#000', 0);
+      drawTextShadow('ПОСЛЕ ПОЛНОЙ ЗАЧИСТКИ.', TW / 2, TH * 0.56 + 26, '900 38px system-ui, sans-serif', '#fff5de', '#000', 0);
       drawTextShadow(
-        '31.12.2026 • ССЫЛКА В ПРОФИЛЕ / ЧАТЕ',
+        '31.12.2026 · ИГРАТЬ В БРАУЗЕРЕ',
         TW / 2,
-        TH * 0.86,
-        'bold 30px monospace',
-        '#b8a27c',
+        TH * 0.88,
+        'bold 32px monospace',
+        '#c8b082',
         '#000',
         0,
       );
     } else {
-      if (titleBig) {
-        drawTextShadow(titleBig, TW / 2, TH * 0.78, '900 108px Georgia, serif', '#fff4d6', '#000', 18);
+      if (topHeader) {
+        ctx.fillStyle = 'rgba(10, 8, 6, 0.78)';
+        ctx.fillRect(0, TH * 0.08 - 44, TW, 88);
+        ctx.fillStyle = '#d5b470';
+        ctx.fillRect(0, TH * 0.08 + 44, TW, 3);
+        drawTextShadow(topHeader, TW / 2, TH * 0.08, '900 38px system-ui, sans-serif', '#f5e4be', '#000', 6);
       }
-      if (titleSub) {
-        drawTextShadow(titleSub, TW / 2, TH * 0.85, 'bold 38px system-ui, sans-serif', '#f0c46c', '#000', 10);
+      if (calloutText) {
+        drawTextShadow(calloutText, TW / 2, TH * 0.16, '900 44px Georgia, serif', calloutColor, '#000', 10);
+      }
+      if (quoteText) {
+        const qy = t >= 11.0 && t < 13.5 ? TH * 0.5 : TH * 0.82;
+        ctx.fillStyle = 'rgba(10, 8, 6, 0.76)';
+        ctx.fillRect(0, qy - 68, TW, 136);
+        drawTextShadow(quoteText, TW / 2, qy, '900 44px Georgia, serif', '#fff5dc', '#000', 12, TW - 96);
       }
       if (stampText) {
         drawStamp(stampText, stampY);

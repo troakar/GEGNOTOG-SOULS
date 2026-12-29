@@ -20,29 +20,12 @@ function readStoredNumber(key: string, fallback: number): number {
 }
 
 /**
- * Generates a crunchy 12-bit / lo-fi phone-speaker quantization curve
- * for Web Audio WaveShaperNode.
- */
-function makeOldPhoneBitcrushCurve(levels = 64, drive = 1.65): Float32Array<ArrayBuffer> {
-  const samples = 2048;
-  const curve = new Float32Array(new ArrayBuffer(samples * 4));
-  for (let i = 0; i < samples; i++) {
-    const x = (i * 2) / samples - 1;
-    // Soft clip to mimic tiny overdriven phone speaker
-    const driven = Math.tanh(x * drive) / Math.tanh(drive);
-    // Staircase quantization for crunchy lo-fi texture
-    curve[i] = Math.round(driven * levels) / levels;
-  }
-  return curve;
-}
-
-/**
  * Centralized Web Audio manager:
  * - Curated Kenney CC0 SFX with pitch/volume jitter & no immediate repeat
  * - Mobile browser gesture unlock + concurrency cap
  * - Separate SFX & Music volume buses persisted in localStorage
- * - Stereo tape modulation and parallel saturation for background music
- * - Fallback to procedural SoundFX synth if an .ogg cannot be decoded (e.g. Safari)
+ * - Streaming pre-baked music element with zero runtime DSP overhead (mobile-friendly!)
+ * - Fallback to procedural SoundFX synth if an audio file cannot be decoded
  * - Extensible hooks for custom music tracks and character voice lines
  */
 export class AudioManager {
@@ -140,41 +123,10 @@ export class AudioManager {
     try {
       const src = this.ctx.createMediaElementSource(el);
       this.musicSourceNode = src;
-
-      // Stereo wow and flutter. Modulate delay continuously without resampling files.
-      const tape = this.ctx.createDelay(.04);
-      tape.delayTime.value = .014;
-      for (const [hz, depth] of [[.43,.0018],[.71,.00085],[5.3,.000075]]) {
-        const osc=this.ctx.createOscillator();
-        const amount=this.ctx.createGain();
-        osc.frequency.value=hz;
-        amount.gain.value=depth;
-        osc.connect(amount).connect(tape.delayTime);
-        osc.start();
-      }
-      const hp=this.ctx.createBiquadFilter();
-      hp.type='highpass';
-      hp.frequency.value=38;
-      hp.Q.value=.7;
-      const lp=this.ctx.createBiquadFilter();
-      lp.type='lowpass';
-      lp.frequency.value=14200;
-      lp.Q.value=.58;
-      src.connect(hp).connect(lp).connect(tape);
-      const clean=this.ctx.createGain();
-      const grit=this.ctx.createGain();
-      clean.gain.value=.8;
-      grit.gain.value=.2;
-      const shaper=this.ctx.createWaveShaper();
-      shaper.curve=makeOldPhoneBitcrushCurve(512,1.3);
-      shaper.oversample='2x';
-      tape.connect(clean).connect(this.musicGain);
-      tape.connect(shaper).connect(grit).connect(this.musicGain);
+      // Offline-mastered MP3s already contain the -6dB bass / +6.5dB crunch EQ — zero runtime DSP!
+      src.connect(this.musicGain);
     } catch {
-      if (this.musicSourceNode) {
-        this.musicSourceNode.disconnect();
-        this.musicSourceNode.connect(this.musicGain);
-      } else el.volume=this.muted?0:this.musicVolume;
+      el.volume = this.muted ? 0 : this.musicVolume;
     }
   }
 
