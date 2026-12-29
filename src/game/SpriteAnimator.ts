@@ -196,6 +196,8 @@ export class SpriteAnimator {
     this.state = state;
   }
 
+  get takingHit(): boolean { return this.damageTimer > 0; }
+
   getState(): SpriteAnimState {
     return this.state;
   }
@@ -577,6 +579,7 @@ export class SpriteAnimator {
 }
 
 interface AfterimageItem {
+  ownedTexture?: Texture;
   mesh: Mesh;
   mat: StandardMaterial;
   age: number;
@@ -616,6 +619,7 @@ export class AfterimageTrail {
       if (oldest) {
         oldest.mesh.dispose();
         oldest.mat.dispose();
+        oldest.ownedTexture?.dispose();
         globalActiveAfterimages = Math.max(0, globalActiveAfterimages - 1);
       }
     }
@@ -623,8 +627,10 @@ export class AfterimageTrail {
 
     const mat = new StandardMaterial('afterimage_mat', scene);
     // Reuse source texture directly unless a UV crop is needed (shared texture still not regenerated)
+    let ownedTexture: Texture | undefined;
     if (uvRect && (uvRect.uScale !== 1 || uvRect.vScale !== 1)) {
       const cloned = texture.clone();
+      ownedTexture = cloned;
       cloned.uScale = uvRect.uScale;
       cloned.vScale = uvRect.vScale;
       cloned.uOffset = uvRect.uOffset;
@@ -651,7 +657,7 @@ export class AfterimageTrail {
     mesh.material = mat;
     mesh.isPickable = false;
 
-    this.items.push({ mesh, mat, age: 0, lifetime, baseAlpha });
+    this.items.push({ mesh, mat, ownedTexture, age: 0, lifetime, baseAlpha });
     globalActiveAfterimages += 1;
   }
 
@@ -660,11 +666,9 @@ export class AfterimageTrail {
       const item = this.items[i];
       item.age += dt;
       if (item.age >= item.lifetime) {
-        const tex = item.mat.diffuseTexture;
-        const isCloned = tex && tex.name && tex.name.includes('clone');
         item.mesh.dispose();
         item.mat.dispose();
-        if (isCloned) tex.dispose();
+        item.ownedTexture?.dispose();
         this.items.splice(i, 1);
         globalActiveAfterimages = Math.max(0, globalActiveAfterimages - 1);
       } else {
@@ -676,11 +680,9 @@ export class AfterimageTrail {
 
   clear(): void {
     for (const item of this.items) {
-      const tex = item.mat.diffuseTexture;
-      const isCloned = tex && tex.name && tex.name.includes('clone');
       item.mesh.dispose();
       item.mat.dispose();
-      if (isCloned) tex.dispose();
+      item.ownedTexture?.dispose();
       globalActiveAfterimages = Math.max(0, globalActiveAfterimages - 1);
     }
     this.items.length = 0;

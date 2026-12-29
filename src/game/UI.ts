@@ -561,7 +561,7 @@ export class UI {
     this.intro.hidden = snap.phase !== 'intro' && snap.phase !== 'finalPreamble';
     if (snap.phase === 'intro') {
       const boss = BOSS_ROSTER.find((b) => b.id === snap.selectedBossId) ?? BOSS_ROSTER[0];
-      const frames = ['75% 0%', '0% 33.3%', '100% 33.3%', '50% 33.3%'];
+      const frames = ['33.333% 0%', '0% 33.333%', '100% 33.333%', '66.667% 33.333%'];
       const frame = frames[Math.floor(performance.now() / 420) % frames.length];
       this.introPortraitEl.style.backgroundImage = `url('${boss.face}')`;
       this.introPortraitEl.style.backgroundSize = boss.staticFace ? 'contain' : '400% 400%';

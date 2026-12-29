@@ -1,0 +1,93 @@
+import { Texture, type Scene } from '@babylonjs/core';
+import { assetPath } from '../config/assets';
+import type { PuppetOutfit } from '../config/bosses';
+import type { PuppetPose } from './PuppetRig';
+import anchors from './fighterAnchors.json';
+
+export const costumes = {
+  knight: 'uninvited', gunner: 'uninvited', shaman: 'roma', tailor: 'dasha',
+  heretic: 'troakar', street: 'anekim', matriarch: 'gognitog',
+} as const satisfies Record<PuppetOutfit, keyof typeof anchors>;
+
+// Same row ordering as the fitting room. Left, straight back, right.
+const rearRows = { roma: 0, dasha: 1, troakar: 2, anekim: 3, gognitog: 4 } as const;
+
+export function loadSheet(scene: Scene, name: string): Texture {
+  const tex = new Texture(assetPath('assets/fighters/' + name + '.webp'), scene,
+    true, true, Texture.BILINEAR_SAMPLINGMODE);
+  tex.hasAlpha = true;
+  tex.wrapU = tex.wrapV = Texture.CLAMP_ADDRESSMODE;
+  return tex;
+}
+
+export function selectCell(tex: Texture, index: number, grid: number): void {
+  tex.uScale = tex.vScale = 1 / grid;
+  tex.uOffset = index % grid / grid;
+  tex.vOffset = 1 - (Math.floor(index / grid) + 1) / grid;
+}
+
+// Row-major indices. The feet rest at y=310 in every 320px body cell.
+export class FighterAtlas {
+  private cycle = 0;
+  private guard = 0;
+  private direction = 1;
+  private attack = 9;
+  private back = false;
+  frame = 1;
+  mask = 1;
+
+  reset(): void {
+    this.cycle = this.guard = 0;
+    this.frame = this.mask = this.direction = 1;
+    this.back = false;
+    this.attack = 9;
+  }
+
+  face(x: number, z: number): void {
+    this.back = z > 0 && Math.abs(z) > Math.abs(x) * 2.5;
+    this.direction = Math.abs(z) > Math.abs(x) * 1.4 ? (z > 0 ? 3 : 0)
+      : Math.abs(z) < Math.abs(x) * 0.32 ? 2 : 1;
+  }
+  block(): void { this.guard = 0.14; }
+  strike(combo: number): void { this.attack = 9 + combo % 3; }
+
+  update(dt: number, pose: PuppetPose, speed: number, hurt: boolean, down: boolean): void {
+    this.guard = Math.max(0, this.guard - dt);
+    if (pose !== 'walk') this.cycle = 0;
+    if (down || pose === 'collapsed') this.frame = 15;
+    else if (hurt || pose === 'hurt') this.frame = 13;
+    else if (this.guard > 0 || pose === 'block') this.frame = 12;
+    else if (pose === 'windup') this.frame = 8;
+    else if (pose === 'attack') this.frame = this.attack;
+    else if (pose === 'fire') this.frame = 11;
+    else if (pose === 'cast') this.frame = 14;
+    else if (pose === 'dash' || pose === 'roll') this.frame = 7;
+    else if (pose === 'walk') {
+      this.cycle = (this.cycle + dt * (6 + 4 * Math.min(1, speed))) % 4;
+      const beat = Math.floor(this.cycle);
+      this.frame = beat % 2 ? 5 : beat === 2 && speed > 0.78 ? 6 : 4;
+    } else this.frame = this.direction;
+
+    this.mask = this.frame === 15 ? 8 : this.frame === 13 ? 7 :
+      this.frame === 14 ? 5 : [7, 8, 12].includes(this.frame) ? 6 :
+      this.frame < 4 ? (this.back ? 4 : this.frame) :
+      this.frame < 7 ? 2 : 1;
+  }
+
+  selectRear(tex: Texture, outfit: PuppetOutfit, facing: number): boolean {
+    const name = costumes[outfit];
+    const walkingAway = this.frame >= 4 && this.frame <= 6 && this.direction === 3;
+    const reversePunch = this.frame === 9;
+    if (name === 'uninvited' || !(this.frame === 3 || walkingAway || reversePunch)) return false;
+    const column = this.back && !reversePunch ? 1 : facing < 0 ? 0 : 2;
+    tex.uScale = 1 / 3;
+    tex.vScale = 1 / 5;
+    tex.uOffset = column / 3;
+    tex.vOffset = (4 - rearRows[name]) / 5;
+    return true;
+  }
+
+  anchor(outfit: PuppetOutfit): number[] {
+    return anchors[costumes[outfit]][this.frame];
+  }
+}
