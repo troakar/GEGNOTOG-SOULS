@@ -26,6 +26,7 @@ import {
 import type { AudioManager } from './AudioManager';
 import { BillboardSprite } from './BillboardSprite';
 import { CreatureCompanion } from './CreatureCompanion';
+import { KineticYarnBall } from './KineticYarnBall';
 import type { Effects } from './Effects';
 import type { Player } from './Player';
 import { makeMissile, type Special } from './FinaleArt';
@@ -217,6 +218,7 @@ export class Boss {
   private beamTickTimer = 0;
 
   private readonly companion: CreatureCompanion;
+  private readonly yarnBall: KineticYarnBall;
   private bannerText = '';
   private bannerTimer = 0;
   private deathTimer = 0;
@@ -300,6 +302,7 @@ export class Boss {
     this.companion.onGiantSlam = () => {
       this.audio.playGiantSlam();
     };
+    this.yarnBall = new KineticYarnBall(scene, effects, audio);
 
     this.configure(BOSS_ROSTER[0], 1.0);
   }
@@ -378,6 +381,7 @@ export class Boss {
     this.sprite.animator.reset();
     this.sprite.clearAfterimages();
     this.companion.reset();
+    this.yarnBall.reset();
   }
 
   private clearTelegraphs(): void {
@@ -425,6 +429,7 @@ export class Boss {
     this.beamTelMesh.setEnabled(false);
     this.flourishMesh.setEnabled(false);
     this.flourishTimer = 0;
+    this.yarnBall.reset();
   }
 
   takeDamage(amount: number, addShake: (v: number) => void, isHeavy = false, quiet = false): boolean {
@@ -476,6 +481,9 @@ export class Boss {
       this.showBanner(this.def.phase2Banner, 3.2);
     }
     this.companion.enterPhase2(this.pos.x, this.pos.z);
+    if (this.def.id === 'dasha') {
+      this.yarnBall.activate(this.pos.x, this.pos.z, 0, -6);
+    }
     this.sprite.animator.setState('rage');
     this.sprite.animator.triggerImpactShake(0.28, 0.4);
     this.sprite.setExpression('shocked');
@@ -902,6 +910,7 @@ export class Boss {
     if (!this.companion.startFarewell()) {
       this.companion.setVisible(false);
     }
+    this.yarnBall.reset();
     this.deathTimer = 0;
     this.deathThudDone = false;
     this.deathBurstStage = 0;
@@ -995,6 +1004,7 @@ export class Boss {
     }
 
     this.updateProjectiles(dt, player, addShake);
+    this.yarnBall.update(dt, player, addShake);
     this.companion.update(
       dt,
       player,
@@ -1408,8 +1418,26 @@ export class Boss {
     }
   }
 
+  tryDeflectYarnBall(
+    hitX: number,
+    hitZ: number,
+    hitRadius: number,
+    fromX: number,
+    fromZ: number,
+    isMelee: boolean,
+    addShake: (v: number) => void,
+  ): boolean {
+    if (!this.yarnBall.isActive()) return false;
+    const yp = this.yarnBall.getPosition();
+    if (Math.hypot(hitX - yp.x, hitZ - yp.z) <= yp.radius + hitRadius) {
+      return this.yarnBall.deflect(fromX, fromZ, isMelee ? 13.5 : 9.8, isMelee, addShake);
+    }
+    return false;
+  }
+
   dispose(): void {
     this.clearHazards();
+    this.yarnBall.dispose();
     this.crescentTex.dispose();
     this.yarnTex.dispose();
     this.cupTex.dispose();

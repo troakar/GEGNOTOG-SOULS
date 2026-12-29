@@ -39,6 +39,8 @@ export class Player {
   stamina: number = PLAYER_CONFIG.maxStamina;
   healCharges: number = PLAYER_CONFIG.healCharges;
   weapon: PlayerWeapon = 'sword';
+  gunAmmo: number = MACHINE_GUN_CONFIG.magSize;
+  gunReloadTimer = 0;
 
   private damageMult = 1;
   private damageTakenMult = 1;
@@ -163,6 +165,8 @@ export class Player {
     this.slowFactor = 1;
     this.comboCount = 0;
     this.fireCooldown = 0;
+    this.gunAmmo = MACHINE_GUN_CONFIG.magSize;
+    this.gunReloadTimer = 0;
     this.knockVx = 0;
     this.knockVz = 0;
     this.attackDidSwingFx = false;
@@ -319,6 +323,7 @@ export class Player {
     bossPos: Vector3,
     bossAlive: boolean,
     onHitBoss: (damage: number) => void,
+    onHitObstacle?: (bx: number, bz: number) => boolean,
   ): void {
     for (let i = this.bullets.length - 1; i >= 0; i--) {
       const b = this.bullets[i];
@@ -330,6 +335,9 @@ export class Player {
       b.mesh.position.set(b.x, 1.25, b.z);
 
       let remove = b.dist >= MACHINE_GUN_CONFIG.range || Math.hypot(b.x, b.z) > ARENA_CONFIG.radius + 2.5;
+      if (!remove && onHitObstacle && onHitObstacle(b.x, b.z)) {
+        remove = true;
+      }
       if (!remove && bossAlive) {
         const hitDist = Math.hypot(b.x - bossPos.x, b.z - bossPos.z);
         if (hitDist <= BOSS_CONFIG.radius + 0.55) {
@@ -373,6 +381,13 @@ export class Player {
     this.rollGraceTimer = Math.max(0, this.rollGraceTimer - dt);
     this.hurtInvulnTimer = Math.max(0, this.hurtInvulnTimer - dt);
     this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+    if (this.gunReloadTimer > 0) {
+      this.gunReloadTimer = Math.max(0, this.gunReloadTimer - dt);
+      if (this.gunReloadTimer <= 0) {
+        this.gunAmmo = MACHINE_GUN_CONFIG.magSize;
+        this.audio.play('uiSelect');
+      }
+    }
     if (this.slowTimer > 0) {
       this.slowTimer = Math.max(0, this.slowTimer - dt);
       if (this.slowTimer <= 0) this.slowFactor = 1;
@@ -472,12 +487,22 @@ export class Player {
         this.sprite.setFacing(dirToBossX);
       }
 
-      if (firing && this.fireCooldown <= 0 && this.spendStamina(MACHINE_GUN_CONFIG.staminaCost)) {
-        this.fireCooldown = MACHINE_GUN_CONFIG.fireInterval;
-        this.fireBullet(dirToBossX, dirToBossZ, addShake);
-        // Gentle recoil pushback
-        this.pos.x -= dirToBossX * 0.055;
-        this.pos.z -= dirToBossZ * 0.055;
+      if (firing && this.gunReloadTimer <= 0) {
+        if (this.gunAmmo <= 0) {
+          this.gunReloadTimer = MACHINE_GUN_CONFIG.reloadDuration;
+          this.audio.play('uiClick');
+        } else if (this.fireCooldown <= 0 && this.spendStamina(MACHINE_GUN_CONFIG.staminaCost)) {
+          this.fireCooldown = MACHINE_GUN_CONFIG.fireInterval;
+          this.gunAmmo -= 1;
+          this.fireBullet(dirToBossX, dirToBossZ, addShake);
+          // Gentle recoil pushback
+          this.pos.x -= dirToBossX * 0.055;
+          this.pos.z -= dirToBossZ * 0.055;
+          if (this.gunAmmo <= 0) {
+            this.gunReloadTimer = MACHINE_GUN_CONFIG.reloadDuration;
+            this.audio.play('uiClick');
+          }
+        }
       }
 
       this.sprite.setPose(firing ? 'fire' : mLen > 0.1 ? 'walk' : 'idle');

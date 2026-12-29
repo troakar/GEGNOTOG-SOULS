@@ -626,6 +626,9 @@ export class UI {
 
     this.wepSwordBtn.classList.toggle('active', snap.weapon === 'sword');
     this.wepGunBtn.classList.toggle('active', snap.weapon === 'gun');
+    this.wepGunBtn.textContent = snap.gunReloading
+      ? '[2] ПЕРЕЗАРЯДКА...'
+      : `[2] ПУЛЕМЁТ ${snap.gunAmmo}/${snap.gunMaxAmmo}`;
 
     this.eventBannerEl.textContent = snap.eventBanner;
     this.warningEl.textContent=snap.warning;

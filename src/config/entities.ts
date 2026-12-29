@@ -40,13 +40,15 @@ export const PLAYER_CONFIG = {
 } as const;
 
 export const MACHINE_GUN_CONFIG = {
-  fireInterval: 0.085,
+  fireInterval: 0.18,
   bulletSpeed: 38.0,
   damage: 7,
   spreadRad: 0.068,
-  staminaCost: 4.2,
+  staminaCost: 7.5,
   moveSpeedFactor: 0.68,
   range: 24.0,
+  magSize: 12,
+  reloadDuration: 2.3,
 } as const;
 
 export const BOSS_CONFIG = {

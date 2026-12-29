@@ -232,6 +232,7 @@ export const BOSS_ROSTER: BossDefinition[] = [
     phase2Title: 'ДАША, ТЫСЯЧА СПИЦ',
     introQuote: '«Сейчас мы тебя немного подошьём.»',
     summonBanner: 'НЮСЯ — ШИНШИЛЛА ПОВЫШЕННОЙ ОПАСНОСТИ (МЯГКАЯ, НО ФАТАЛЬНАЯ)',
+    phase2Banner: 'КИНЕТИЧЕСКАЯ ПРЯЖА — НЕПРОПОРЦИОНАЛЬНЫЙ 3D-КЛУБОК',
     face: FACES.dasha,
     accent: '#ff5c8a',
     maxHp: 500,

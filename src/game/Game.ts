@@ -1,6 +1,6 @@
 import { Engine, Scene } from '@babylonjs/core';
 import { BOSS_ROSTER, type BossDefinition } from '../config/bosses';
-import { BOSS_CONFIG, PLAYER_CONFIG } from '../config/entities';
+import { BOSS_CONFIG, MACHINE_GUN_CONFIG, PLAYER_CONFIG } from '../config/entities';
 import { initialQuality } from '../config/retro';
 import { LEVELS, seeded } from '../config/levels';
 import { Arena } from './Arena';
@@ -313,14 +313,29 @@ export class Game {
         this.boss.update(dt, this.player, shakeFn);
         this.input.setWeaponVisual(this.player.weapon);
 
-        // Machine gun tracer bullet hits
-        this.player.updateBullets(dt, this.boss.pos, !this.boss.isDead(), (dmg) => {
-          this.boss.takeDamage(dmg, shakeFn, false, true);
-        });
+        // Machine gun tracer bullet hits (can also knock back Dasha's 3D kinetic yarn ball)
+        this.player.updateBullets(
+          dt,
+          this.boss.pos,
+          !this.boss.isDead(),
+          (dmg) => {
+            this.boss.takeDamage(dmg, shakeFn, false, true);
+          },
+          (bx, bz) => this.boss.tryDeflectYarnBall(bx, bz, 0.5, this.player.pos.x, this.player.pos.z, false, shakeFn),
+        );
 
-        // Greatsword melee hits (3-hit combo with heavy finisher!)
+        // Greatsword melee hits (3-hit combo with heavy finisher + yarn ball deflection/thread cutting!)
         if (this.player.isAttackActive() && !this.boss.isDead()) {
           const hitCenter = this.player.getAttackHitCenter();
+          this.boss.tryDeflectYarnBall(
+            hitCenter.x,
+            hitCenter.z,
+            PLAYER_CONFIG.attackRange * 0.55,
+            this.player.pos.x,
+            this.player.pos.z,
+            true,
+            shakeFn,
+          );
           const dist = Math.hypot(hitCenter.x - this.boss.pos.x, hitCenter.z - this.boss.pos.z);
           if (dist <= BOSS_CONFIG.radius + PLAYER_CONFIG.attackRange * 0.48) {
             const { damage, isHeavy } = this.player.consumeHitDamage();
@@ -408,6 +423,9 @@ export class Game {
       healCharges: this.player.healCharges,
       maxHealCharges: this.player.getMaxHealCharges(),
       weapon: this.player.weapon,
+      gunAmmo: this.player.gunAmmo,
+      gunMaxAmmo: MACHINE_GUN_CONFIG.magSize,
+      gunReloading: this.player.gunReloadTimer > 0,
       warning: this.phase==='playing'?this.boss.warning():'',
       eventBanner: this.phase==='playing'?this.boss.getEventBanner():'',
       introTitle: this.introTitle,

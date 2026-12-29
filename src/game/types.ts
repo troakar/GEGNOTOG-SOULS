@@ -26,6 +26,9 @@ export interface HudSnapshot {
   healCharges: number;
   maxHealCharges: number;
   weapon: PlayerWeapon;
+  gunAmmo: number;
+  gunMaxAmmo: number;
+  gunReloading: boolean;
   warning: string;
   eventBanner: string;
   introTitle: string;
