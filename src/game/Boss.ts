@@ -33,7 +33,7 @@ import { makeMissile, type Special } from './FinaleArt';
 import { PuppetRig } from './PuppetRig';
 import { SPRITE_PROFILES } from './SpriteAnimator';
 
-type BossState = 'chase' | 'telegraph' | 'attack' | 'recovery' | 'phaseTransition';
+type BossState = 'chase' | 'telegraph' | 'attack' | 'recovery' | 'phaseTransition' | 'heal';
 
 interface Projectile {
   kind?: Special | 'powderOrb';
@@ -224,6 +224,11 @@ export class Boss {
   private deathTimer = 0;
   private deathThudDone = false;
   private deathBurstStage = 0;
+  private healsUsed = 0;
+  private healDamageTaken = 0;
+  private healSparkleTimer = 0;
+  private readonly healRing: Mesh;
+  private readonly healRingMat: StandardMaterial;
 
   constructor(scene: Scene, effects: Effects, audio: AudioManager) {
     this.scene = scene;
@@ -292,6 +297,18 @@ export class Boss {
     this.beamTelMesh.parent = this.beamRoot;
     this.beamTelMesh.setEnabled(false);
 
+    // Interruptible boss heal aura ring
+    this.healRingMat = effects.createEmissiveMaterial('bossHealRingMat', new Color3(0.28, 0.96, 0.56), 0.72);
+    this.healRing = MeshBuilder.CreateTorus(
+      'bossHealRing',
+      { diameter: 4.6, thickness: 0.24, tessellation: 36 },
+      scene,
+    );
+    this.healRing.scaling.y = 0.35;
+    this.healRing.material = this.healRingMat;
+    this.healRing.isPickable = false;
+    this.healRing.setEnabled(false);
+
     // Creature companions (Данте / Рагнарёк, Нюся, Маскот 1С)
     this.companion = new CreatureCompanion(scene, effects);
     this.companion.onSummon = () => {
@@ -333,6 +350,7 @@ export class Boss {
 
   applyPhaseSkipMercy(): void {
     this.hp = Math.round(this.maxHp * 0.55);
+    this.healsUsed = (this.def.healCharges ?? 0) > 1 ? 1 : 0;
   }
 
   getDisplayName(): string {
@@ -378,6 +396,10 @@ export class Boss {
     this.deathTimer = 0;
     this.deathThudDone = false;
     this.deathBurstStage = 0;
+    this.healsUsed = 0;
+    this.healDamageTaken = 0;
+    this.healSparkleTimer = 0;
+    this.healRing.setEnabled(false);
     this.sprite.animator.reset();
     this.sprite.clearAfterimages();
     this.companion.reset();
@@ -429,6 +451,7 @@ export class Boss {
     this.beamTelMesh.setEnabled(false);
     this.flourishMesh.setEnabled(false);
     this.flourishTimer = 0;
+    this.healRing.setEnabled(false);
     this.yarnBall.reset();
   }
 
@@ -463,6 +486,33 @@ export class Boss {
       addShake(isHeavy ? 0.3 : 0.16);
     } else {
       this.audio.play('lightHit');
+    }
+
+    // Counterplay: hitting boss for >=55 dmg during its heal cast interrupts it & staggers!
+    if (this.state === 'heal' && this.hp > 0) {
+      this.healDamageTaken += amount;
+      if (this.healDamageTaken >= 55) {
+        this.healRing.setEnabled(false);
+        this.state = 'recovery';
+        this.stateTimer = 0;
+        this.recoveryDuration = 0.85;
+        this.showBanner('ЛЕЧЕНИЕ ПРЕРВАНО! +ОГЛУШЕНИЕ', 2.0);
+        this.sprite.setExpression('shocked');
+        this.sprite.flash(new Color3(1.0, 0.42, 0.18), 0.32);
+        this.sprite.triggerSquash(1.36, 0.68, 0.3);
+        this.sprite.animator.triggerImpactShake(0.34, 0.36);
+        this.effects.spawnBurst(
+          new Vector3(this.pos.x, 2.0 + this.hoverHeight, this.pos.z),
+          new Color4(1.0, 0.9, 0.3, 1),
+          new Color4(1.0, 0.28, 0.1, 0.9),
+          32,
+          9.5,
+          0.56,
+          0.5,
+        );
+        this.audio.play('heavyHit');
+        addShake(0.4);
+      }
     }
 
     if (this.phase === 1 && this.hp > 0 && this.hp <= this.maxHp * BOSS_CONFIG.phase2Threshold) {
@@ -513,7 +563,37 @@ export class Boss {
   }
 
   warning():string {
+    if (this.state === 'heal') return 'ПРЕРВИ ЛЕЧЕНИЕ! (БЕЙ!)';
     return this.state==='telegraph' ? this.currentAttack.name : '';
+  }
+
+  private tryStartHeal(): boolean {
+    const maxHeals = this.def.healCharges ?? 0;
+    if (maxHeals <= 0 || this.healsUsed >= maxHeals) return false;
+    const ratio = this.hp / this.maxHp;
+    const shouldHeal =
+      maxHeals === 1
+        ? this.phase === 2 && ratio <= 0.34
+        : (this.healsUsed === 0 && ratio <= 0.68) ||
+          (this.healsUsed === 1 && this.phase === 2 && ratio <= 0.3);
+    if (!shouldHeal) return false;
+
+    this.healsUsed += 1;
+    this.healDamageTaken = 0;
+    this.healSparkleTimer = 0;
+    this.state = 'heal';
+    this.stateTimer = 0;
+    this.clearTelegraphs();
+    this.healRing.position.set(this.pos.x, 0.16, this.pos.z);
+    this.healRing.scaling.set(1, 0.35, 1);
+    this.healRing.setEnabled(true);
+    this.sprite.setPose('windup');
+    this.sprite.setExpression('smug');
+    this.sprite.flash(new Color3(0.32, 1.0, 0.58), 0.35);
+    this.sprite.triggerSquash(0.88, 1.2, 0.3);
+    this.showBanner(this.def.healLabel ?? `${this.def.name}: ЛЕЧЕНИЕ (+HP)`, 2.2);
+    this.audio.play('heal');
+    return true;
   }
 
   private beginTelegraph(playerPos: Vector3): void {
@@ -914,6 +994,7 @@ export class Boss {
     this.deathTimer = 0;
     this.deathThudDone = false;
     this.deathBurstStage = 0;
+    this.healRing.setEnabled(false);
     this.sprite.setPose('hurt');
     this.sprite.setExpression('ko');
     this.sprite.flash(new Color3(1, 0.92, 0.65), 0.36);
@@ -1092,7 +1173,52 @@ export class Boss {
         this.sprite.setExpression(this.phase === 2 ? 'laugh' : 'angry');
       }
       this.attackCooldown -= dt;
-      if (this.attackCooldown <= 0) this.beginTelegraph(player.pos);
+      if (this.attackCooldown <= 0) {
+        if (!this.tryStartHeal()) this.beginTelegraph(player.pos);
+      }
+    } else if (this.state === 'heal') {
+      this.stateTimer += dt;
+      const t = Math.min(1, this.stateTimer / 1.45);
+      const pulse = 0.88 + Math.sin(this.time * 18) * 0.14;
+      this.healRing.position.set(this.pos.x, 0.18 + Math.sin(this.time * 10) * 0.08, this.pos.z);
+      this.healRing.scaling.set(pulse * (1.2 - t * 0.25), 0.35, pulse * (1.2 - t * 0.25));
+      this.healRingMat.alpha = 0.48 + Math.sin(this.time * 20) * 0.24;
+      this.healSparkleTimer -= dt;
+      if (this.healSparkleTimer <= 0) {
+        this.healSparkleTimer = 0.12;
+        this.effects.spawnBurst(
+          new Vector3(this.pos.x, 0.8 + this.hoverHeight * 0.4, this.pos.z),
+          new Color4(0.35, 1.0, 0.62, 1),
+          new Color4(1.0, 0.9, 0.35, 0.85),
+          6,
+          4.2,
+          0.32,
+          0.48,
+          3.4,
+        );
+      }
+      if (this.stateTimer >= 1.45) {
+        const healAmt = Math.round(this.maxHp * (this.def.healPercent ?? 0.18));
+        this.hp = Math.min(this.maxHp, this.hp + healAmt);
+        this.healRing.setEnabled(false);
+        this.sprite.flash(new Color3(0.4, 1.0, 0.6), 0.35);
+        this.sprite.triggerSquash(1.24, 0.84, 0.24);
+        this.showBanner(`+${healAmt} HP — ${this.def.name} ПОДЛЕЧИЛСЯ(АСЬ)!`, 2.0);
+        this.effects.spawnBurst(
+          new Vector3(this.pos.x, 1.8 + this.hoverHeight * 0.4, this.pos.z),
+          new Color4(0.42, 1.0, 0.58, 1),
+          new Color4(1.0, 0.92, 0.4, 0.9),
+          28,
+          7.2,
+          0.46,
+          0.62,
+          3.2,
+        );
+        this.audio.play('heal');
+        this.state = 'recovery';
+        this.stateTimer = 0;
+        this.recoveryDuration = 0.45;
+      }
     } else if (this.state === 'telegraph') {
       this.stateTimer += dt;
       for (const tm of this.telegraphs) {
@@ -1453,6 +1579,8 @@ export class Boss {
     this.beamTelMesh.dispose();
     this.beamTelMat.dispose();
     this.beamRoot.dispose();
+    this.healRing.dispose();
+    this.healRingMat.dispose();
     this.companion.dispose();
     this.sprite.dispose();
   }

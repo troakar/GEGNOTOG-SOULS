@@ -266,7 +266,7 @@ export function renderNetNalaTicket(
     ctx.fillStyle = 'rgba(205, 184, 145, 0.78)';
     ctx.font = 'italic 11.5px system-ui, sans-serif';
     ctx.fillText(
-      'P.S. Даже если сейчас ещё не 2027-й — всё равно не приходите, мест в квартире нет.',
+      'P.S. Приходите, всех ждём!! (надо согласовать)',
       W / 2,
       604,
     );

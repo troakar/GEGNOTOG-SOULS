@@ -366,7 +366,7 @@ export class KineticYarnBall {
         if (dist < 0.62) {
           player.applySlow(0.56, 0.35);
           if (this.contactCooldown <= 0) {
-            const res = player.takeDamage(6, (seg.x1 + seg.x2) * 0.5, (seg.z1 + seg.z2) * 0.5, addShake);
+            const res = player.takeDamage(11, (seg.x1 + seg.x2) * 0.5, (seg.z1 + seg.z2) * 0.5, addShake);
             if (res !== 'ignored') this.contactCooldown = 0.7;
           }
         }
@@ -452,7 +452,7 @@ export class KineticYarnBall {
 
     // Direct ball collision with player
     if (this.contactCooldown <= 0 && Math.hypot(player.pos.x - this.x, player.pos.z - this.z) < this.radius + 0.45) {
-      const res = player.takeDamage(10, this.x, this.z, addShake);
+      const res = player.takeDamage(18, this.x, this.z, addShake);
       if (res !== 'ignored') {
         this.contactCooldown = 0.85;
         this.squashTimer = 0.2;

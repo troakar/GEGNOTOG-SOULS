@@ -4,21 +4,21 @@
  */
 export const PLAYER_CONFIG = {
   startPos: { x: 0, z: -7.5 },
-  maxHp: 160,
+  maxHp: 150,
   maxStamina: 100,
-  staminaRegen: 48,
-  staminaRegenDelay: 0.35,
+  staminaRegen: 45,
+  staminaRegenDelay: 0.38,
 
   moveSpeed: 7.8,
   radius: 0.72,
 
-  rollSpeed: 16.2,
-  rollDuration: 0.42,
+  rollSpeed: 16.4,
+  rollDuration: 0.38,
   rollIFrameStart: 0.0,
-  rollIFrameEnd: 0.42,
-  rollGrace: 0.1,
-  rollCooldown: 0.05,
-  rollStaminaCost: 12,
+  rollIFrameEnd: 0.38,
+  rollGrace: 0.06,
+  rollCooldown: 0.14,
+  rollStaminaCost: 16,
 
   attackDamage: 25,
   attackHeavyBonus: 16,
@@ -30,13 +30,13 @@ export const PLAYER_CONFIG = {
   attackStaminaCost: 16,
   attackHitstop: 0.04,
 
-  healAmount: 75,
-  healCharges: 5,
-  healDuration: 0.48,
+  healAmount: 70,
+  healCharges: 4,
+  healDuration: 0.5,
   healMoveFactor: 0.45,
 
-  hurtInvulnDuration: 0.8,
-  knockbackSpeed: 7.0,
+  hurtInvulnDuration: 0.62,
+  knockbackSpeed: 7.4,
 } as const;
 
 export const MACHINE_GUN_CONFIG = {
@@ -66,9 +66,9 @@ export const BOSS_CONFIG = {
   phase2HoverHeight: 1.65,
   phaseTransitionDuration: 1.45,
 
-  contactDamage: 7,
-  contactCooldown: 1.3,
+  contactDamage: 12,
+  contactCooldown: 1.0,
 
-  attackCooldownPhase1: 1.55,
-  attackCooldownPhase2: 1.1,
+  attackCooldownPhase1: 1.18,
+  attackCooldownPhase2: 0.78,
 } as const;

@@ -401,7 +401,7 @@ export class CreatureCompanion {
             0.34,
           );
           if (Math.hypot(player.pos.x - this.x, player.pos.z - this.z) < 2.45) {
-            player.takeDamage(11, this.x, this.z, addShake);
+            player.takeDamage(22, this.x, this.z, addShake);
           }
           this.onGiantSlam?.();
           addShake(0.42);
@@ -450,7 +450,7 @@ export class CreatureCompanion {
     this.x += this.vx * dt;
     this.z += this.vz * dt;
     if (this.contactCooldown <= 0 && Math.hypot(player.pos.x - this.x, player.pos.z - this.z) < 1.55) {
-      const res = player.takeDamage(5, this.x, this.z, addShake);
+      const res = player.takeDamage(10, this.x, this.z, addShake);
       if (res !== 'ignored') this.contactCooldown = 0.9;
     }
     this.applyVisual(dt, 1.0, this.vx, false, 0, 1);
@@ -493,7 +493,7 @@ export class CreatureCompanion {
     this.x += this.vx * dt;
     this.z += Math.sin(this.runTime * 11) * (bossPhase === 2 ? 5.2 : 3.2) * dt;
     if (this.contactCooldown <= 0 && Math.hypot(player.pos.x - this.x, player.pos.z - this.z) < 1.35) {
-      const res = player.takeDamage(4, this.x, this.z, addShake);
+      const res = player.takeDamage(9, this.x, this.z, addShake);
       if (res !== 'ignored') this.contactCooldown = 0.8;
     }
     this.applyVisual(dt, 1.35, this.vx, bossPhase === 2, 0, 1);
@@ -537,7 +537,7 @@ export class CreatureCompanion {
             0.42,
           );
           if (Math.hypot(player.pos.x - this.x, player.pos.z - this.z) < 2.85) {
-            player.takeDamage(12, this.x, this.z, addShake);
+            player.takeDamage(24, this.x, this.z, addShake);
           }
           this.onGiantSlam?.();
           addShake(0.46);
@@ -630,7 +630,7 @@ export class CreatureCompanion {
     }
 
     if (this.contactCooldown <= 0 && Math.hypot(player.pos.x - this.x, player.pos.z - this.z) < 1.5) {
-      const res = player.takeDamage(5, this.x, this.z, addShake);
+      const res = player.takeDamage(11, this.x, this.z, addShake);
       if (res !== 'ignored') this.contactCooldown = 0.85;
     }
   }
