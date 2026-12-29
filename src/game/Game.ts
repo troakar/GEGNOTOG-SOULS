@@ -1,4 +1,4 @@
-import { Engine, Scene } from '@babylonjs/core';
+import { Color3, Engine, Scene } from '@babylonjs/core';
 import { BOSS_ROSTER, type BossDefinition } from '../config/bosses';
 import { BOSS_CONFIG, MACHINE_GUN_CONFIG, PLAYER_CONFIG } from '../config/entities';
 import { initialQuality } from '../config/retro';
@@ -340,7 +340,7 @@ export class Game {
             true,
             shakeFn,
           );
-          this.boss.deflectProjectiles(
+          const deflected = this.boss.deflectProjectiles(
             hitCenter.x,
             hitCenter.z,
             PLAYER_CONFIG.attackRange * 0.55,
@@ -349,13 +349,23 @@ export class Game {
             true,
             shakeFn,
           );
+          if (deflected) {
+            this.hitstopTimer = Math.max(this.hitstopTimer, 0.028);
+            this.arena.addImpactKick(hitCenter.x - this.player.pos.x, hitCenter.z - this.player.pos.z, 0.32, 0.04);
+          }
           const dist = Math.hypot(hitCenter.x - this.boss.pos.x, hitCenter.z - this.boss.pos.z);
           if (dist <= BOSS_CONFIG.radius + PLAYER_CONFIG.attackRange * 0.48) {
             const { damage, isHeavy } = this.player.consumeHitDamage();
             if (this.boss.takeDamage(damage, shakeFn, isHeavy)) {
-              this.boss.applyKnockback(this.player.pos.x, this.player.pos.z, isHeavy ? 8.5 : 4.8);
+              const kbDirX = this.boss.pos.x - this.player.pos.x;
+              const kbDirZ = this.boss.pos.z - this.player.pos.z;
+              this.boss.applyKnockback(this.player.pos.x, this.player.pos.z, isHeavy ? 9.5 : 5.2);
+              this.arena.addImpactKick(kbDirX, kbDirZ, isHeavy ? 0.72 : 0.32, isHeavy ? 0.08 : 0.035);
+              if (isHeavy) {
+                this.effects.spawnGroundShockwave(this.boss.pos.x, this.boss.pos.z, Color3.FromHexString('#ff9c3b'), 5.2, 0.34, false);
+              }
               this.hitstopTimer = isHeavy
-                ? PLAYER_CONFIG.attackHitstop * 1.4
+                ? PLAYER_CONFIG.attackHitstop * 1.75
                 : PLAYER_CONFIG.attackHitstop;
             }
           }

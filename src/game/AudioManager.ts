@@ -240,6 +240,8 @@ export class AudioManager {
 
     if (event === 'heavyHit') {
       this.playPunchyHit(true);
+    } else if (event === 'lightHit') {
+      this.playPunchyHit(false);
     }
 
     const src = this.ctx.createBufferSource();
@@ -568,6 +570,76 @@ export class AudioManager {
     ns.connect(nf).connect(ng).connect(out);
     ns.start(t0);
     ns.stop(t0 + dur + 0.04);
+  }
+
+  /**
+   * Crisp ringing steel + arcane parry chime when sword deflects a boss projectile or yarn ball!
+   */
+  playParryDeflect(): void {
+    if (this.muted || this.sfxVolume <= 0.001) return;
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running') {
+      this.fallback.hit();
+      return;
+    }
+    const ctx = this.ctx;
+    const out = this.sfxGain;
+    const t0 = ctx.currentTime;
+    for (const [f0, f1, peak] of [
+      [980, 1520, 0.22],
+      [1480, 2260, 0.14],
+    ] as const) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(f0, t0);
+      o.frequency.exponentialRampToValueAtTime(f1, t0 + 0.14);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(peak, t0 + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+      o.connect(g).connect(out);
+      o.start(t0);
+      o.stop(t0 + 0.2);
+    }
+    this.playPunchyHit(false);
+  }
+
+  /**
+   * Dramatic glass-shatter + sub-bass boom when interrupting a boss's heal cast!
+   */
+  playHealBreak(): void {
+    if (this.muted || this.sfxVolume <= 0.001) return;
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running') {
+      this.fallback.shockwave();
+      return;
+    }
+    const ctx = this.ctx;
+    const out = this.sfxGain;
+    const t0 = ctx.currentTime;
+    // Sub drop
+    const sub = ctx.createOscillator();
+    const sg = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(140, t0);
+    sub.frequency.exponentialRampToValueAtTime(28, t0 + 0.48);
+    sg.gain.setValueAtTime(0.0001, t0);
+    sg.gain.linearRampToValueAtTime(0.5, t0 + 0.01);
+    sg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.52);
+    sub.connect(sg).connect(out);
+    sub.start(t0);
+    sub.stop(t0 + 0.55);
+    // Crystalline shatter triad
+    for (const f of [1320, 1760, 2349]) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(f, t0);
+      o.frequency.exponentialRampToValueAtTime(f * 0.42, t0 + 0.3);
+      g.gain.setValueAtTime(0.14, t0);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.32);
+      o.connect(g).connect(out);
+      o.start(t0);
+      o.stop(t0 + 0.34);
+    }
   }
 
   /**

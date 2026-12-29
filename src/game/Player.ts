@@ -546,18 +546,32 @@ export class Player {
       this.sprite.setPose(this.actionTimer < PLAYER_CONFIG.attackWindup ? 'windup' : 'attack');
       if (this.actionTimer >= PLAYER_CONFIG.attackWindup && !this.attackDidSwingFx) {
         this.attackDidSwingFx = true;
-        this.sprite.setAfterimageTint(new Color3(1.0, 0.86, 0.45));
-        this.sprite.animator.triggerAttack(this.attackDirX, 0.22);
-        if (this.comboCount === 2) {
-          this.sprite.emitAfterimage(new Color3(1.0, 0.82, 0.35), 0.24);
+        const isFinisher = this.comboCount === 2;
+        const slashTint = isFinisher
+          ? new Color3(1.0, 0.34, 0.18)
+          : this.comboCount === 1
+            ? new Color3(1.0, 0.66, 0.28)
+            : new Color3(1.0, 0.88, 0.46);
+        this.sprite.setAfterimageTint(slashTint);
+        this.sprite.animator.triggerAttack(this.attackDirX, isFinisher ? 0.28 : 0.22);
+        if (isFinisher) {
+          this.sprite.emitAfterimage(new Color3(1.0, 0.62, 0.22), 0.28);
+          addShake(0.14);
         }
-        this.effects.spawnSlash(this.pos, this.attackDirX, this.attackDirZ, PLAYER_CONFIG.attackRange);
-        this.sprite.triggerSquash(1.26, 0.84, 0.16);
+        this.effects.spawnSlash(
+          this.pos,
+          this.attackDirX,
+          this.attackDirZ,
+          PLAYER_CONFIG.attackRange * (isFinisher ? 1.18 : 1.0),
+          slashTint,
+        );
+        this.sprite.triggerSquash(isFinisher ? 1.34 : 1.24, isFinisher ? 0.78 : 0.85, 0.16);
       }
       if (this.actionTimer <= PLAYER_CONFIG.attackWindup + PLAYER_CONFIG.attackActive) {
-        vx += this.attackDirX * PLAYER_CONFIG.attackLungeSpeed;
-        vz += this.attackDirZ * PLAYER_CONFIG.attackLungeSpeed;
-        this.sprite.setManualTilt(this.attackDirX >= 0 ? -0.22 : 0.22);
+        const lungeMult = this.comboCount === 2 ? 1.32 : 1.0;
+        vx += this.attackDirX * PLAYER_CONFIG.attackLungeSpeed * lungeMult;
+        vz += this.attackDirZ * PLAYER_CONFIG.attackLungeSpeed * lungeMult;
+        this.sprite.setManualTilt(this.attackDirX >= 0 ? -0.24 : 0.24);
       } else {
         this.sprite.setManualTilt(0);
       }

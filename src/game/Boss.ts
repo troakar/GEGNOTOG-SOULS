@@ -581,6 +581,8 @@ export class Boss {
         this.sprite.flash(new Color3(1.0, 0.42, 0.18), 0.32);
         this.sprite.triggerSquash(1.36, 0.68, 0.3);
         this.sprite.animator.triggerImpactShake(0.34, 0.36);
+        this.effects.spawnGroundShockwave(this.pos.x, this.pos.z, new Color3(1.0, 0.78, 0.28), 11.0, 0.65, true);
+        this.effects.spawnImpactFlare(this.pos.x, 2.0 + this.hoverHeight, this.pos.z, new Color3(1.0, 0.92, 0.42), 5.2, 0.32);
         this.effects.spawnBurst(
           new Vector3(this.pos.x, 2.0 + this.hoverHeight, this.pos.z),
           new Color4(1.0, 0.9, 0.3, 1),
@@ -590,8 +592,8 @@ export class Boss {
           0.56,
           0.5,
         );
-        this.audio.play('heavyHit');
-        addShake(0.4);
+        this.audio.playHealBreak();
+        addShake(0.46);
       }
     }
 
@@ -655,8 +657,9 @@ export class Boss {
           p.vx = (dx / d) * spd;
           p.vz = (dz / d) * spd;
           p.age = Math.max(p.age, 1.2);
-          this.audio.play('block');
-          addShake(0.08);
+          this.effects.spawnGroundShockwave(p.x, p.z, new Color3(0.45, 0.94, 1.0), 3.6, 0.28, false);
+          this.audio.playParryDeflect();
+          addShake(0.14);
         } else {
           p.sprite?.dispose();
           p.mesh?.dispose();
@@ -819,12 +822,20 @@ export class Boss {
         const line=this.effects.createAdditiveMaterial('leap',this.effects.getBeamCoreTexture(),col,.9);
         lane.material=line;this.telegraphs.push({mesh:lane,mat:line});
       }
-      const mat = this.effects.createAdditiveMaterial('telRing', this.effects.getArcaneSigilTexture(), col, 0.85);
+      const mat = this.effects.createAdditiveMaterial('telRing', this.effects.getArcaneSigilTexture(), col, 0.88);
       const ring = MeshBuilder.CreatePlane('telRing', { size: atk.fenrir ? 6.4 : 5.4 }, this.scene);
       ring.rotation.x = Math.PI / 2;
       ring.position.set(this.landing.x, 0.08, this.landing.z);
       ring.material = mat;
       this.telegraphs.push({ mesh: ring, mat });
+      // Inner expanding hitbox fill indicator (reaches 100% on exact impact frame!)
+      const fillMat = this.effects.createEmissiveMaterial('telFill', col, 0.26);
+      const fillDisc = MeshBuilder.CreateDisc('telFill', { radius: (atk.fenrir ? 3.1 : 2.6), tessellation: 32 }, this.scene);
+      fillDisc.rotation.x = Math.PI / 2;
+      fillDisc.position.set(this.landing.x, 0.06, this.landing.z);
+      fillDisc.scaling.set(0.08, 0.08, 1);
+      fillDisc.material = fillMat;
+      this.telegraphs.push({ mesh: fillDisc, mat: fillMat });
     } else if (atk.type === 'volley') {
       const cnt = this.phase === 2 ? atk.countP2 : atk.count;
       for (let i = 0; i < cnt; i++) {
@@ -838,12 +849,19 @@ export class Boss {
         this.telegraphs.push({ mesh: ray, mat });
       }
     } else if (atk.type === 'meleeCombo') {
-      const mat = this.effects.createAdditiveMaterial('telArc', this.effects.getArcaneSigilTexture(), col, 0.72);
+      const mat = this.effects.createAdditiveMaterial('telArc', this.effects.getArcaneSigilTexture(), col, 0.78);
       const disc = MeshBuilder.CreatePlane('telArc', { size: atk.range * 1.9 }, this.scene);
       disc.rotation.x = Math.PI / 2;
       disc.position.set(this.pos.x, 0.07, this.pos.z);
       disc.material = mat;
       this.telegraphs.push({ mesh: disc, mat });
+      const fillMat = this.effects.createEmissiveMaterial('telFill', col, 0.24);
+      const fillDisc = MeshBuilder.CreateDisc('telFill', { radius: atk.range * 0.92, tessellation: 32 }, this.scene);
+      fillDisc.rotation.x = Math.PI / 2;
+      fillDisc.position.set(this.pos.x, 0.05, this.pos.z);
+      fillDisc.scaling.set(0.08, 0.08, 1);
+      fillDisc.material = fillMat;
+      this.telegraphs.push({ mesh: fillDisc, mat: fillMat });
     }
     this.sprite.flash(col, 0.32);
   }
@@ -1439,10 +1457,18 @@ export class Boss {
     } else if (this.state === 'telegraph') {
       this.stateTimer += dt;
       this.beamTelTex.uOffset -= dt * 3.2;
+      const prog = Math.min(1, this.stateTimer / Math.max(0.05, this.telegraphDuration));
+      const lockHot = prog > 0.76;
       for (const tm of this.telegraphs) {
-        tm.mat.alpha = 0.36 + Math.abs(Math.sin(this.time * 18)) * 0.54;
-        if (tm.mesh.name === 'telRing' || tm.mesh.name === 'telArc') {
-          tm.mesh.rotation.y += dt * 1.9;
+        if (tm.mesh.name === 'telFill') {
+          const s = 0.1 + prog * 0.9;
+          tm.mesh.scaling.set(s, s, 1);
+          tm.mat.alpha = 0.14 + prog * 0.34 + (lockHot ? 0.14 : 0);
+        } else {
+          tm.mat.alpha = (lockHot ? 0.65 : 0.36) + Math.abs(Math.sin(this.time * (lockHot ? 32 : 18))) * 0.35;
+          if (tm.mesh.name === 'telRing' || tm.mesh.name === 'telArc') {
+            tm.mesh.rotation.y += dt * (lockHot ? 4.2 : 1.9);
+          }
         }
       }
       if (this.currentAttack.type === 'beam') {

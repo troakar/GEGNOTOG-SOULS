@@ -2,16 +2,19 @@ import {
   Color3,
   Color4,
   DirectionalLight,
+  Engine,
   FreeCamera,
   HemisphericLight,
+  Material,
   Mesh,
   MeshBuilder,
-
   Scene,
   StandardMaterial,
+  Texture,
   Vector3,
 } from '@babylonjs/core';
 import { ARENA_CONFIG } from '../config/arena';
+import { ASSETS } from '../config/assets';
 
 import type { LevelConfig } from '../config/levels';
 import { Scenery } from './Scenery';
@@ -25,6 +28,9 @@ export class Arena {
   private readonly targetBase: Vector3;
   private readonly currentTarget: Vector3;
   private shakeTrauma = 0;
+  private punchX = 0;
+  private punchZ = 0;
+  private zoomKick = 0;
   private time = 0;
   private zoom = 1;
   private museum = false;
@@ -107,20 +113,25 @@ export class Arena {
   }
 
   private buildLockOnRing(): Mesh {
+    const tex = new Texture(ASSETS.vfx.arcaneSigil, this.scene);
+    tex.hasAlpha = true;
     this.lockOnMat = new StandardMaterial('lockOnMat', this.scene);
     const [lr, lg, lb] = ARENA_CONFIG.colors.lockOnRing;
+    this.lockOnMat.diffuseTexture = tex;
+    this.lockOnMat.emissiveTexture = tex;
     this.lockOnMat.emissiveColor = new Color3(lr, lg, lb);
     this.lockOnMat.diffuseColor = Color3.Black();
     this.lockOnMat.disableLighting = true;
-    this.lockOnMat.alpha = 0.55;
+    this.lockOnMat.useAlphaFromDiffuseTexture = true;
+    this.lockOnMat.backFaceCulling = false;
+    this.lockOnMat.disableDepthWrite = true;
+    this.lockOnMat.transparencyMode = Material.MATERIAL_ALPHABLEND;
+    this.lockOnMat.alphaMode = Engine.ALPHA_ADD;
+    this.lockOnMat.alpha = 0.52;
 
-    const ring = MeshBuilder.CreateTorus(
-      'lockOnRing',
-      { diameter: 3.6, thickness: 0.08, tessellation: 32 },
-      this.scene,
-    );
+    const ring = MeshBuilder.CreatePlane('lockOnRing', { size: 4.1 }, this.scene);
+    ring.rotation.x = Math.PI / 2;
     ring.position.y = 0.06;
-    ring.scaling.y = 0.25;
     ring.material = this.lockOnMat;
     return ring;
   }
@@ -151,6 +162,14 @@ export class Arena {
     this.shakeTrauma = Math.min(0.78, this.shakeTrauma + amount);
   }
 
+  /** Directional kinetic impact kick + micro-zoom pulse on heavy hits, parries & heal breaks. */
+  addImpactKick(dirX: number, dirZ: number, strength: number, zoomBoost = 0.05): void {
+    const len = Math.hypot(dirX, dirZ) || 1;
+    this.punchX += (dirX / len) * strength;
+    this.punchZ += (dirZ / len) * strength;
+    this.zoomKick = Math.min(0.14, this.zoomKick + zoomBoost);
+  }
+
   update(dt: number, playerPos: Vector3, bossPos: Vector3, lockVisible: boolean): void {
     this.time += dt;
 
@@ -159,7 +178,8 @@ export class Arena {
     if (lockVisible) {
       this.lockOnRing.position.set(bossPos.x, 0.06, bossPos.z);
       const pulse = 1 + Math.sin(this.time * 5.2) * 0.06;
-      this.lockOnRing.scaling.set(pulse, 0.25, pulse);
+      this.lockOnRing.scaling.set(pulse, pulse, 1);
+      this.lockOnRing.rotation.y += dt * 0.9;
     }
 
     const cfg=ARENA_CONFIG.camera;
@@ -178,16 +198,22 @@ export class Arena {
     this.currentTarget.z+=(Math.max(-cfg.maxOffsetZ,Math.min(cfg.maxOffsetZ,z))-this.currentTarget.z)*lerp;
 
     this.shakeTrauma = Math.max(0, this.shakeTrauma - dt * ARENA_CONFIG.camera.shakeDecay);
-    const shakeMag = this.shakeTrauma * this.shakeTrauma * ARENA_CONFIG.camera.shakeMaxPos;
-    const sx = (Math.random() * 2 - 1) * shakeMag;
-    const sy = (Math.random() * 2 - 1) * shakeMag;
-    const sz = (Math.random() * 2 - 1) * shakeMag * 0.5;
+    const punchDecay = Math.exp(-16 * dt);
+    this.punchX *= punchDecay;
+    this.punchZ *= punchDecay;
+    this.zoomKick *= Math.exp(-12 * dt);
+    const effZoom = this.zoom + this.zoomKick;
 
-    const lowAngle=this.museum?Math.max(0,this.zoom-1)*2:0;
+    const shakeMag = this.shakeTrauma * this.shakeTrauma * ARENA_CONFIG.camera.shakeMaxPos;
+    const sx = (Math.random() * 2 - 1) * shakeMag + this.punchX;
+    const sy = (Math.random() * 2 - 1) * shakeMag;
+    const sz = (Math.random() * 2 - 1) * shakeMag * 0.5 + this.punchZ;
+
+    const lowAngle=this.museum?Math.max(0,effZoom-1)*2:0;
     this.camera.position.set(
-      this.currentTarget.x + this.camBaseOffset.x / this.zoom + sx,
-      this.currentTarget.y + (this.camBaseOffset.y-4.9*lowAngle) / this.zoom + sy,
-      this.currentTarget.z + (this.camBaseOffset.z-3*lowAngle) / this.zoom + sz,
+      this.currentTarget.x + this.camBaseOffset.x / effZoom + sx,
+      this.currentTarget.y + (this.camBaseOffset.y-4.9*lowAngle) / effZoom + sy,
+      this.currentTarget.z + (this.camBaseOffset.z-3*lowAngle) / effZoom + sz,
     );
     this.camera.setTarget(
       new Vector3(this.currentTarget.x + sx * 0.35, this.currentTarget.y, this.currentTarget.z + sz * 0.35),
