@@ -1378,6 +1378,7 @@ export class Boss {
       this.pos.z += vz * dt;
       moveRatio = Math.hypot(vx, vz) / speed;
       lateralVel = vx;
+      if (moveRatio > 0.1) this.sprite.setFacing(vx, vz);
       this.sprite.setPose(moveRatio > 0.1 ? 'walk' : 'idle');
       this.sprite.animator.setState(this.phase === 2 ? 'rage' : moveRatio > 0.1 ? 'move' : 'idle');
       if (this.winceTimer <= 0) {
@@ -1385,6 +1386,7 @@ export class Boss {
       }
       this.attackCooldown -= dt;
       if (this.attackCooldown <= 0) {
+        this.sprite.setFacing(dirToPX, dirToPZ);
         if (!this.tryStartHeal()) this.beginTelegraph(player.pos);
       }
     } else if (this.state === 'heal') {

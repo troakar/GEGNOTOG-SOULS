@@ -3,6 +3,7 @@ import { assetPath } from '../config/assets';
 import type { PuppetOutfit } from '../config/bosses';
 import type { PuppetPose } from './PuppetRig';
 import anchors from './fighterAnchors.json';
+import walkAnchors from './walkAnchors.json';
 
 export const costumes = {
   knight: 'uninvited', gunner: 'uninvited', shaman: 'roma', tailor: 'dasha',
@@ -20,10 +21,11 @@ export function loadSheet(scene: Scene, name: string): Texture {
   return tex;
 }
 
-export function selectCell(tex: Texture, index: number, grid: number): void {
-  tex.uScale = tex.vScale = 1 / grid;
+export function selectCell(tex: Texture, index: number, grid: number, rows = grid): void {
+  tex.uScale = 1 / grid;
+  tex.vScale = 1 / rows;
   tex.uOffset = index % grid / grid;
-  tex.vOffset = 1 - (Math.floor(index / grid) + 1) / grid;
+  tex.vOffset = 1 - (Math.floor(index / grid) + 1) / rows;
 }
 
 // Row-major indices. The feet rest at y=310 in every 320px body cell.
@@ -35,6 +37,8 @@ export class FighterAtlas {
   private back = false;
   frame = 1;
   mask = 1;
+  get depthWalk(): boolean { return this.frame >= 16; }
+  get rearWalk(): boolean { return this.frame >= 20; }
 
   reset(): void {
     this.cycle = this.guard = 0;
@@ -65,10 +69,13 @@ export class FighterAtlas {
     else if (pose === 'walk') {
       this.cycle = (this.cycle + dt * (6 + 4 * Math.min(1, speed))) % 4;
       const beat = Math.floor(this.cycle);
-      this.frame = beat % 2 ? 5 : beat === 2 && speed > 0.78 ? 6 : 4;
+      // Four independent contact/passing poses per depth direction.
+      if (this.direction === 0) this.frame = 16 + beat;
+      else if (this.direction === 3) this.frame = 20 + beat;
+      else this.frame = beat % 2 ? 5 : beat === 2 && speed > 0.78 ? 6 : 4;
     } else this.frame = this.direction;
 
-    this.mask = this.frame === 15 ? 8 : this.frame === 13 ? 7 :
+    this.mask = this.depthWalk ? (this.rearWalk ? 4 : 0) : this.frame === 15 ? 8 : this.frame === 13 ? 7 :
       this.frame === 14 ? 5 : [7, 8, 12].includes(this.frame) ? 6 :
       this.frame < 4 ? (this.back ? 4 : this.frame) :
       this.frame < 7 ? 2 : 1;
@@ -76,7 +83,7 @@ export class FighterAtlas {
 
   selectRear(tex: Texture, outfit: PuppetOutfit, facing: number): boolean {
     const name = costumes[outfit];
-    const walkingAway = this.frame >= 4 && this.frame <= 6 && this.direction === 3;
+    const walkingAway = this.rearWalk;
     const reversePunch = this.frame === 9;
     if (name === 'uninvited' || !(this.frame === 3 || walkingAway || reversePunch)) return false;
     const column = this.back && !reversePunch ? 1 : facing < 0 ? 0 : 2;
@@ -88,6 +95,7 @@ export class FighterAtlas {
   }
 
   anchor(outfit: PuppetOutfit): number[] {
-    return anchors[costumes[outfit]][this.frame];
+    return this.depthWalk ? walkAnchors[costumes[outfit]][this.frame - 16]
+      : anchors[costumes[outfit]][this.frame];
   }
 }
