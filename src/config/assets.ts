@@ -19,6 +19,7 @@ export interface SpriteAssetConfig {
 
 export const FACES = {
   namelessMask: assetPath('assets/faces/nameless_mask.png'),
+  gognitogFaces: assetPath('assets/fighters/gognitog_faces.webp'),
   gognitogHead: assetPath('assets/faces/gognitog_head.png'),
   roma: assetPath('assets/faces/roma.png'),
   troakar: assetPath('assets/faces/troakar.png'),

@@ -1,0 +1,83 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NET NALA · Костюмерная</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#ffefcd;background:#110d11;font:15px Arial,sans-serif}
+main{width:min(1200px,96%);margin:0 auto;padding:24px 0}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font:normal clamp(27px,4vw,47px) 'Times New Roman',serif;margin:0;letter-spacing:-.04em}
+small,footer,output{font:12px monospace;letter-spacing:.1em;color:#d9af66}header{border-bottom:1px solid #736044;padding-bottom:15px}
+#stage{display:grid;grid-template-columns:repeat(6,1fr);background:linear-gradient(#1b1019 0%,#4b1f26 73%,#2e181d 73%,#1b1115 100%);border-bottom:1px solid #736044}
+article{text-align:center;min-width:0;padding:16px 0 22px;background:radial-gradient(ellipse at 50% 43%,#d4944b38,transparent 71%);border-right:1px solid #ebc7861f}
+article:last-child{border:0}canvas{width:100%;display:block}
+strong{font:normal clamp(12px,1.35vw,18px) Georgia,serif;letter-spacing:.045em}
+#poses{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0 20px}
+button,select{cursor:pointer;border:1px solid #664d3c;background:#21181a;color:#ffead0;font:inherit;padding:12px;text-align:left;border-radius:3px;min-width:0}
+button:hover,select:hover{border-color:#e4b46e}button[aria-pressed=true]{color:#150e12;background:#eac383;border-color:#eac383}
+i{font:12px monospace;opacity:.65;margin-right:10px}label{display:flex;align-items:center;gap:6px}input{accent-color:#deb372}.row{margin-top:16px}
+footer{border-top:1px solid #59402e;padding:14px 0;letter-spacing:0}
+@media(max-width:800px){#stage{grid-template-columns:repeat(3,1fr)}article{padding:0 0 8px}#poses{grid-template-columns:repeat(2,1fr)}button,select{font-size:13px;padding:8px}main{padding-top:12px}.row{gap:7px}footer{font-size:11px}}
+</style>
+<main><header><h1>NET NALA &nbsp; / &nbsp; Костюмерная</h1><small>GOGNITOG HOUSE &nbsp; • &nbsp; 31 XII 2026</small></header>
+<div id="stage"></div>
+<div class="row"><button id="play">▶ Движение</button><label><input id="fps" type="range" min="6" max="10" value="8"><output id="rate">8 FPS</output></label>
+<label><input id="flip" type="checkbox">Влево</label><label><input id="shake" type="checkbox" checked>Дрожание</label>
+<label>Ракурс<select id="turn"><option value="-1">По позе</option><option value="0">Сзади влево</option><option value="1">Затылок</option><option value="2">Сзади вправо</option></select></label>
+<label>Мимика<select id="face"><option value="-1">По позе</option><option value="-2">Скрыть</option></select></label>
+<label>Гогнитог<select id="god"><option value="-1">Авто</option></select></label>
+<label>Маска<select id="mask"><option value="-1">По позе</option></select></label></div>
+<div id="poses"></div>
+<footer><span>← → &nbsp; сменить позу &nbsp; · &nbsp; Пробел &nbsp; движение</span><span>В позе «Со спины» выбери ракурс головы или включи «Влево».</span></footer>
+</main><script>
+const files={"roma":"assets/fighters/roma.webp","romaHead":"assets/faces/roma.png","dasha":"assets/fighters/dasha.webp","dashaHead":"assets/faces/dasha.png","troakar":"assets/fighters/troakar.webp","troakarHead":"assets/faces/troakar.png","anekim":"assets/fighters/anekim.webp","anekimHead":"assets/faces/anekim.png","gognitog":"assets/fighters/gognitog.webp","gognitogHead":"assets/fighters/gognitog_faces.webp","uninvited":"assets/fighters/uninvited.webp","uninvitedHead":"assets/fighters/mask.webp","rear":"assets/fighters/rear_heads.webp"},anchors={"roma":[[161,26,0],[158,27,-0.08],[159,27,-0.13],[155,28,-0.08],[170,34,-0.12],[170,31,-0.14],[217,69,-0.38],[167,102,-0.16],[187,83,-0.28],[167,68,-0.18],[161,70,-0.22],[169,66,-0.18],[156,50,0],[101,67,0.62],[157,55,0],[18,259,1.52]],"dasha":[[160,27,0],[162,26,-0.08],[164,28,-0.13],[153,26,-0.08],[170,33,-0.12],[170,32,-0.14],[203,67,-0.38],[172,88,-0.16],[202,92,-0.28],[165,68,-0.18],[149,63,-0.22],[166,49,-0.18],[157,45,0],[103,71,0.62],[158,60,0],[19,263,1.52]],"troakar":[[160,26,0],[155,26,-0.08],[159,26,-0.13],[162,25,-0.08],[170,33,-0.12],[170,31,-0.14],[205,68,-0.38],[163,98,-0.16],[185,90,-0.28],[158,66,-0.18],[144,57,-0.22],[141,49,-0.18],[158,45,0],[97,64,0.62],[160,60,0],[19,264,1.52]],"anekim":[[159,27,0],[159,28,-0.08],[162,27,-0.13],[158,28,-0.08],[170,35,-0.12],[170,31,-0.14],[218,67,-0.38],[170,105,-0.16],[181,83,-0.28],[177,68,-0.18],[155,62,-0.22],[163,62,-0.18],[161,33,0],[101,60,0.62],[159,49,0],[20,265,1.52]],"gognitog":[[165,29,0],[180,29,-0.08],[175,29,-0.13],[178,29,-0.08],[170,35,-0.12],[170,33,-0.14],[208,70,-0.38],[171,101,-0.16],[185,79,-0.28],[177,68,-0.18],[142,59,-0.22],[146,57,-0.18],[169,42,0],[107,62,0.62],[160,47,0],[22,251,1.52]],"uninvited":[[160,28,0],[163,25,-0.08],[167,23,-0.13],[161,22,-0.08],[170,33,-0.12],[170,32,-0.14],[212,70,-0.38],[164,102,-0.16],[188,87,-0.28],[175,67,-0.18],[155,53,-0.22],[170,54,-0.18],[169,39,0],[109,54,0.62],[158,49,0],[19,258,1.52]]};
+const $=id=>document.getElementById(id);
+const names=['Рома','Даша','TROAKAR','Анеким','Гогнитог','Незваный'];
+const poses=['Анфас','Три четверти','Профиль','Со спины','Шаг','Подъём колена','Бег','Уклонение','Замах','Правая рука','Левая рука','Двумя руками','Блок','Получение урона','Заклинание','Поражение'];
+const expressions=['Покой','Взгляд влево','Взгляд вправо','Усмешка','Злость','Ярость','Крик','Оскал','Боль','Шок','Растерянность','Глаза закрыты','Смех','Победа','Самодовольство','Поражение'];
+const masks=['Анфас','Вполоборота','Профиль','Вполоборота сзади','Затылок','Вверх','Вниз','Трещины','Поражение'];
+expressions.forEach((v,i)=>$('face').add(new Option(v,i)));masks.forEach((v,i)=>$('mask').add(new Option(v,i)));
+['Анфас','Три четверти','Профиль','Взгляд вверх','Гнев','Оскал','Крик','Ухмылка','Боль','Шок','Прищур','Глаза закрыты','Смех','Триумф','Взгляд исподлобья','Поражение'].forEach((v,i)=>$('god').add(new Option(v,i)));
+const rear=new Image();rear.src=files.rear;
+let index=3,running=false,beat=0,last=0;
+const fighters=Object.keys(anchors).map((k,i)=>{
+ const art=document.createElement('article');art.innerHTML='<canvas width="440" height="618"></canvas><strong>'+names[i]+'</strong>';$('stage').append(art);
+ const body=new Image(),head=new Image();body.src=files[k];head.src=files[k+'Head'];
+ return {k,body,head,c:art.firstElementChild.getContext('2d')};
+});
+$('god').onchange=()=>{if(+$('god').value>=0){$('turn').value='-1';if(index===3||index===9){run(false);show(0)}}};
+$('turn').onchange=()=>{if(+$('turn').value>=0)$('god').value='-1'};
+const buttons=poses.map((v,i)=>{const b=document.createElement('button');b.innerHTML='<i>'+String(i+1).padStart(2,'0')+'</i>'+v;b.onclick=()=>{run(false);$('turn').value='-1';show(i)};$('poses').append(b);return b});
+function show(i){index=(i+16)%16;buttons.forEach((b,j)=>b.setAttribute('aria-pressed',j===index))}
+function run(on){running=on;beat=0;last=0;$('play').textContent=on?'Ⅱ Пауза':'▶ Движение'}
+$('play').onclick=()=>run(!running);$('fps').oninput=()=>$('rate').textContent=$('fps').value+' FPS';
+document.onkeydown=e=>{if(/INPUT|SELECT|BUTTON/.test(e.target.tagName)&&e.key===' ')return;if(/INPUT|SELECT/.test(e.target.tagName))return;
+if(e.key===' '){e.preventDefault();run(!running)}else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){run(false);show(index+(e.key==='ArrowRight'?1:-1))}};
+function crop(c,img,grid,i,x,y,w){const s=img.width/grid;c.drawImage(img,i%grid*s,Math.floor(i/grid)*s,s,s,x,y,w,w)}
+function draw(t){
+ if(running&&t-last>=1000/Number($('fps').value)){show([4,5,6,5][beat++%4]);last=t}
+ const f=index, flip=$('flip').checked?-1:1, face=+$('face').value, mask=+$('mask').value;
+ fighters.forEach(({k,body,head,c},i)=>{
+ c.clearRect(0,0,440,618);c.save();c.translate(220,519);c.scale(flip,1);
+ c.fillStyle='#10080899';c.beginPath();c.ellipse(0,0,116,14,0,0,Math.PI*2);c.fill();
+ const zoom=f===15?.84:1.12;c.scale(zoom,zoom);if(f===15)c.translate(42,0);
+ const amp=($('shake').checked&&f!==15)?(f===11||f===14?1.9:1):0;
+ let twitch=Math.sin(Math.floor(t/100)*19.7+i)*amp;
+ c.scale(1+.012*twitch,1+amp*.012*Math.sin(t*.004+i));crop(c,body,4,f,-160,-310,320);
+ if(face!==-2){
+ const [x,y,a]=anchors[k][f],hero=i===5,god=i===4,sz=[134,136,126,136,129,123][i];
+ const poseFace=[0,0,2,1,2,2,5,10,4,5,6,6,7,8,6,15][f];
+ const turn=+$('turn').value;
+ const back=turn>=0?turn:f===3||f===9?(flip===1?2:0):-1;
+ const special=+$('god').value;
+ const gPose=[0,1,2,1,1,1,2,10,14,5,5,6,7,8,3,15][f];
+ const e=god?(special>=0?special:face>=0?face:gPose):hero?(mask<0?[0,1,2,3,2,2,2,6,6,1,1,1,6,7,5,8][f]:mask):face<0?poseFace:face;
+ c.translate(x-160+twitch*1.6,y-310+Math.sin(t*.005+i)*amp*2);c.rotate(-a-.052*twitch);
+ const behind=!hero&&back>=0;
+ c.scale(((hero||god)&&!behind?1:flip)*(1+.026*twitch),1-.026*twitch);
+ if(behind)crop(c,rear,3,i*3+back,-sz/2,-sz*.835,sz);
+ else crop(c,head,hero?3:4,e,-sz/2,-sz*.82,sz);
+ }
+ c.restore()
+ });requestAnimationFrame(draw)
+}
+show(3);Promise.all([rear.decode(),...fighters.flatMap(f=>[f.head.decode(),f.body.decode()])]).then(()=>requestAnimationFrame(draw));
+</script></html>

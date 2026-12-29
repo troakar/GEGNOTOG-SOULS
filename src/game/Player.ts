@@ -79,7 +79,7 @@ export class Player {
     this.effects = effects;
     this.audio = audio;
 
-    // Nameless Hero with articulated vector puppet body + uploaded mask!
+    // Nameless Hero with independent 4x4 body and 3x3 hooded mask.
     this.sprite = new PuppetRig(scene, {
       name: 'player',
       bodyStyle: PLAYER_KNIGHT_STYLE,
@@ -175,6 +175,8 @@ export class Player {
     this.sprite.setPosition(this.pos.x, this.pos.z);
     this.sprite.setAlpha(1);
     this.sprite.setManualTilt(0);
+    this.sprite.atlas.reset();
+    this.sprite.setPose('idle');
     this.sprite.setFacing(1);
     this.sprite.animator.reset();
     this.sprite.clearAfterimages();
@@ -246,6 +248,7 @@ export class Player {
       if (this.action === 'roll' || this.rollGraceTimer > 0) {
         if (!isTick) {
           this.sprite.flash(new Color3(0.45, 0.88, 1.0), 0.14);
+          this.sprite.atlas.block();
           this.audio.play('block');
         }
         return 'evaded';
@@ -457,7 +460,8 @@ export class Player {
         this.attackDirZ = dirToBossZ;
         this.attackDidSwingFx = false;
         this.attackDidHit = false;
-        this.sprite.setFacing(dirToBossX);
+        this.sprite.atlas.strike(this.comboCount);
+        this.sprite.setFacing(dirToBossX, dirToBossZ);
         this.sprite.animator.triggerWindup(PLAYER_CONFIG.attackWindup);
         this.sprite.triggerSquash(0.84, 1.22, PLAYER_CONFIG.attackWindup + 0.08);
       } else if (input.healQueued && this.healCharges > 0 && this.hp < this.maxHp) {
@@ -491,10 +495,10 @@ export class Player {
         vz += input.moveZ * PLAYER_CONFIG.moveSpeed * speedMult;
         moveRatio = mLen * speedMult;
         lateralVel = input.moveX * PLAYER_CONFIG.moveSpeed * speedMult;
-        if (!firing) this.sprite.setFacing(input.moveX);
+        if (!firing) this.sprite.setFacing(input.moveX, input.moveZ);
       }
       if (firing || mLen <= 0.05) {
-        this.sprite.setFacing(dirToBossX);
+        this.sprite.setFacing(dirToBossX, dirToBossZ);
       }
 
       if (firing && this.gunReloadTimer <= 0) {
@@ -566,6 +570,7 @@ export class Player {
         this.sprite.setManualTilt(0);
       }
     } else if (this.action === 'heal') {
+      this.sprite.setPose('cast');
       this.actionTimer += dt;
       vx += input.moveX * PLAYER_CONFIG.moveSpeed * PLAYER_CONFIG.healMoveFactor;
       vz += input.moveZ * PLAYER_CONFIG.moveSpeed * PLAYER_CONFIG.healMoveFactor;

@@ -417,7 +417,12 @@ export class Game {
         this.arena.addShake(0.32);
       }
     } else {
-      this.player.sprite.updateAnimation(dt, 0, 0);
+      if (this.phase === 'defeat') {
+        // Player.update handles the death trigger before reading input.
+        this.player.update(dt, inp, this.boss.pos, () => {});
+      } else {
+        this.player.sprite.updateAnimation(dt, 0, 0);
+      }
       this.boss.sprite.updateAnimation(dt, 0, 0, this.boss.phase === 2 && Boolean(this.boss.def.jetHeadInP2));
       this.arena.update(dt, this.player.pos, this.boss.pos, false);
       if (inp.restartQueued) {

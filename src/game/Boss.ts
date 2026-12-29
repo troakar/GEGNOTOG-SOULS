@@ -529,6 +529,7 @@ export class Boss {
   takeDamage(amount: number, addShake: (v: number) => void, isHeavy = false, quiet = false): boolean {
     if (this.isDead()) return false;
     if (this.state === 'phaseTransition') {
+      this.sprite.atlas.block();
       this.audio.play('block');
       return false;
     }
@@ -852,9 +853,10 @@ export class Boss {
     this.state = 'attack';
     this.stateTimer = 0;
     this.sprite.setExpression('roar');
-    this.sprite.setPose('attack');
-
     const atk = this.currentAttack;
+    const ritual = atk.type === 'radialWave' || atk.type === 'hazardZones' || atk.type === 'orbitals';
+    this.sprite.atlas.strike(atk.type === 'beam' ? 2 : (this.def.attacks.indexOf(atk) & 1));
+    this.sprite.setPose(ritual ? 'cast' : 'attack');
     this.sprite.animator.triggerAttack(Math.sin(this.aimAngle), 0.36);
     if (atk.type === 'dash' || atk.type === 'meleeCombo' || (atk.type === 'volley' && atk.spriteKind === 'statue')) {
       this.sprite.animator.enableAfterimages(0.38);
@@ -1335,7 +1337,7 @@ export class Boss {
     const distToPlayer = Math.hypot(toPX, toPZ) || 1;
     const dirToPX = toPX / distToPlayer;
     const dirToPZ = toPZ / distToPlayer;
-    this.sprite.setFacing(dirToPX);
+    this.sprite.setFacing(dirToPX, dirToPZ);
 
     let moveRatio = 0;
     let lateralVel = 0;
@@ -1386,6 +1388,7 @@ export class Boss {
         if (!this.tryStartHeal()) this.beginTelegraph(player.pos);
       }
     } else if (this.state === 'heal') {
+      this.sprite.setPose('cast');
       this.stateTimer += dt;
       const t = Math.min(1, this.stateTimer / 1.45);
       const pulse = 0.92 + Math.sin(this.time * 18) * 0.1;
@@ -1424,6 +1427,7 @@ export class Boss {
           0.62,
           3.2,
         );
+        this.sprite.setPose('idle');
         this.audio.play('heal');
         this.state = 'recovery';
         this.stateTimer = 0;
