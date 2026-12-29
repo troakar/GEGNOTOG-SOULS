@@ -47,9 +47,8 @@ export class AudioManager {
 
   private readonly fallback = new SoundFX();
 
-  // Streaming music element routed through stereo tape chain
+  // Streaming music element (direct HTMLAudioElement for bulletproof iOS Safari playback — EQ is pre-baked offline!)
   private musicEl: HTMLAudioElement | null = null;
-  private musicSourceNode: MediaElementAudioSourceNode | null = null;
   private musicCurrentUrl: string | null = null;
   private musicPendingUrl: string | null = null;
   private musicBag: string[] = [];
@@ -95,11 +94,10 @@ export class AudioManager {
     }
 
     if (this.ctx.state === 'suspended') {
-      void this.ctx.resume().then(()=>{
-        if(this.musicPendingUrl)this.playMusicUrl(this.musicPendingUrl);
-      }).catch(() => undefined);
+      void this.ctx.resume().catch(() => undefined);
     }
 
+    this.setupMusicElement();
     if (this.musicPendingUrl) {
       const url = this.musicPendingUrl;
       this.musicPendingUrl = null;
@@ -110,24 +108,15 @@ export class AudioManager {
   }
 
   private setupMusicElement(): void {
-    if (!this.ctx || !this.musicGain || this.musicEl) return;
+    if (this.musicEl) return;
     const el = new Audio();
     el.loop = false;
-    el.preload = 'auto';
-    el.crossOrigin = 'anonymous';
+    el.preload = 'metadata';
     el.addEventListener('ended', () => {
       this.playNextShuffled();
     });
+    el.volume = this.muted ? 0 : this.musicVolume;
     this.musicEl = el;
-
-    try {
-      const src = this.ctx.createMediaElementSource(el);
-      this.musicSourceNode = src;
-      // Offline-mastered MP3s already contain the -6dB bass / +6.5dB crunch EQ — zero runtime DSP!
-      src.connect(this.musicGain);
-    } catch {
-      el.volume = this.muted ? 0 : this.musicVolume;
-    }
   }
 
   private applyGains(): void {
@@ -135,7 +124,7 @@ export class AudioManager {
     if (this.masterGain) this.masterGain.gain.value = m;
     if (this.sfxGain) this.sfxGain.gain.value = this.sfxVolume;
     if (this.musicGain && this.ctx) this.musicGain.gain.setTargetAtTime(this.musicVolume, this.ctx.currentTime,.015);
-    if (this.musicEl && !this.musicSourceNode) this.musicEl.volume=m*this.musicVolume;
+    if (this.musicEl) this.musicEl.volume = m * this.musicVolume;
     if (this.voiceGain) this.voiceGain.gain.value = Math.min(1, this.sfxVolume * 1.1);
   }
 
@@ -354,7 +343,7 @@ export class AudioManager {
     this.musicBag = this.musicBag.filter(track => track !== url);
     this.musicPendingUrl = null;
     this.lastMusicUrl = url;
-    if (!this.ctx || !this.musicEl || this.ctx.state !== 'running') {
+    if (!this.musicEl) {
       this.musicPendingUrl = url;
       return;
     }

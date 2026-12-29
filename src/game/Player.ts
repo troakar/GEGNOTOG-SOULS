@@ -239,6 +239,7 @@ export class Player {
     fromZ: number,
     addShake: (v: number) => void,
     isTick = false,
+    knockbackMult = 1,
   ): 'hit' | 'evaded' | 'ignored' {
     if (this.isDead()) return 'ignored';
     if (this.isInvulnerable()) {
@@ -259,22 +260,24 @@ export class Player {
       const dx = this.pos.x - fromX;
       const dz = this.pos.z - fromZ;
       const dist = Math.hypot(dx, dz) || 1;
-      this.knockVx = (dx / dist) * PLAYER_CONFIG.knockbackSpeed;
-      this.knockVz = (dz / dist) * PLAYER_CONFIG.knockbackSpeed;
+      const kb = PLAYER_CONFIG.knockbackSpeed * knockbackMult;
+      this.knockVx = (dx / dist) * kb;
+      this.knockVz = (dz / dist) * kb;
       this.sprite.animator.triggerDamage(dx >= 0 ? 1 : -1, 0.26);
       this.sprite.flash(new Color3(1, 0.18, 0.15), 0.2);
       this.sprite.triggerSquash(1.26, 0.76, 0.18);
+      this.effects.spawnImpactFlare(this.pos.x, 1.35, this.pos.z, new Color3(1, 0.35, 0.2), 2.4 * Math.min(1.6, knockbackMult), 0.2);
       this.effects.spawnBurst(
         new Vector3(this.pos.x, 1.2, this.pos.z),
         new Color4(1, 0.22, 0.15, 1),
         new Color4(0.65, 0.05, 0.05, 0.8),
-        12,
-        6.0,
-        0.36,
-        0.32,
+        14,
+        7.0,
+        0.38,
+        0.34,
       );
       this.audio.play('playerHurt');
-      addShake(0.35);
+      addShake(0.32 * Math.min(1.5, knockbackMult));
     } else {
       this.sprite.flash(new Color3(1.0, 0.92, 0.55), 0.12);
     }
@@ -287,21 +290,28 @@ export class Player {
     const vx = Math.sin(angle) * MACHINE_GUN_CONFIG.bulletSpeed;
     const vz = Math.cos(angle) * MACHINE_GUN_CONFIG.bulletSpeed;
 
-    const mat = this.effects.createEmissiveMaterial('tracerMat', new Color3(1.0, 0.86, 0.3), 0.96);
-    const mesh = MeshBuilder.CreateBox(
+    const mat = this.effects.createAdditiveMaterial(
+      'tracerMat',
+      this.effects.getBeamCoreTexture(),
+      new Color3(1.0, 0.86, 0.34),
+      1.0,
+    );
+    const mesh = MeshBuilder.CreatePlane(
       'bulletTracer',
-      { width: 0.14, height: 0.12, depth: 0.95 },
+      { width: 2.3, height: 0.56 },
       this.scene,
     );
     mesh.material = mat;
-    const sx = this.pos.x + Math.sin(angle) * 1.15;
-    const sz = this.pos.z + Math.cos(angle) * 1.15;
+    const sx = this.pos.x + Math.sin(angle) * 1.2;
+    const sz = this.pos.z + Math.cos(angle) * 1.2;
     mesh.position.set(sx, 1.25, sz);
-    mesh.rotation.y = angle;
+    mesh.rotation.x = Math.PI / 2;
+    mesh.rotation.y = angle - Math.PI / 2;
 
     this.bullets.push({ mesh, mat, x: sx, z: sz, vx, vz, dist: 0 });
 
-    // Muzzle flash burst
+    // Glowing tracer muzzle flare
+    this.effects.spawnImpactFlare(sx, 1.25, sz, new Color3(1.0, 0.88, 0.4), 1.35, 0.14);
     this.effects.spawnBurst(
       new Vector3(sx, 1.25, sz),
       new Color4(1.0, 0.92, 0.45, 1),

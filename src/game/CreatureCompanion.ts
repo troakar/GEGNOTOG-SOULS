@@ -391,6 +391,8 @@ export class CreatureCompanion {
           this.leapLanded = true;
           this.animator.triggerSquash(1.36, 0.7, 0.24);
           this.animator.triggerImpactShake(0.32, 0.26);
+          this.effects.spawnGroundShockwave(this.x, this.z, new Color3(0.28, 0.94, 1.0), 8.2, 0.56, true);
+          this.effects.spawnImpactFlare(this.x, 1.4, this.z, new Color3(0.55, 1.0, 1.0), 4.6, 0.26);
           this.effects.spawnBurst(
             new Vector3(this.x, 0.6, this.z),
             new Color4(0.55, 1, 1, 1),
@@ -401,7 +403,7 @@ export class CreatureCompanion {
             0.34,
           );
           if (Math.hypot(player.pos.x - this.x, player.pos.z - this.z) < 2.45) {
-            player.takeDamage(22, this.x, this.z, addShake);
+            player.takeDamage(22, this.x, this.z, addShake, false, 2.3);
           }
           this.onGiantSlam?.();
           addShake(0.42);
@@ -527,6 +529,8 @@ export class CreatureCompanion {
         if (this.mascotLeapTimer <= 0) {
           this.animator.triggerSquash(1.42, 0.64, 0.28);
           this.animator.triggerImpactShake(0.36, 0.3);
+          this.effects.spawnGroundShockwave(this.x, this.z, new Color3(1.0, 0.72, 0.18), 9.4, 0.62, true);
+          this.effects.spawnImpactFlare(this.x, 1.6, this.z, new Color3(1.0, 0.9, 0.35), 5.2, 0.28);
           this.effects.spawnBurst(
             new Vector3(this.x, 0.7, this.z),
             new Color4(1, 0.88, 0.2, 1),
@@ -537,7 +541,7 @@ export class CreatureCompanion {
             0.42,
           );
           if (Math.hypot(player.pos.x - this.x, player.pos.z - this.z) < 2.85) {
-            player.takeDamage(24, this.x, this.z, addShake);
+            player.takeDamage(24, this.x, this.z, addShake, false, 2.4);
           }
           this.onGiantSlam?.();
           addShake(0.46);

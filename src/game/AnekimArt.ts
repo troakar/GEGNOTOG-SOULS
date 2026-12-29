@@ -1,5 +1,26 @@
 import { DynamicTexture, Scene } from '@babylonjs/core';
 
+function safeRoundRect(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const rad = Math.min(r, w / 2, h / 2);
+  c.moveTo(x + rad, y);
+  c.lineTo(x + w - rad, y);
+  c.quadraticCurveTo(x + w, y, x + w, y + rad);
+  c.lineTo(x + w, y + h - rad);
+  c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  c.lineTo(x + rad, y + h);
+  c.quadraticCurveTo(x, y + h, x, y + h - rad);
+  c.lineTo(x, y + rad);
+  c.quadraticCurveTo(x, y, x + rad, y);
+  c.closePath();
+}
+
 function drawFourPointStar(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -133,7 +154,7 @@ export function drawStarbucksCup(scene: Scene): DynamicTexture {
   c.strokeStyle = '#121014';
   c.lineWidth = 4.5;
   c.beginPath();
-  c.roundRect(-62, -92, 124, 18, 6);
+  safeRoundRect(c, -62, -92, 124, 18, 6);
   c.fill();
   c.stroke();
   c.beginPath();

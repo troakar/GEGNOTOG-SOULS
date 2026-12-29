@@ -2,6 +2,7 @@ import {
   Color3,
   Color4,
   DynamicTexture,
+  Engine,
   Material,
   Mesh,
   MeshBuilder,
@@ -27,7 +28,7 @@ import type { AudioManager } from './AudioManager';
 import { BillboardSprite } from './BillboardSprite';
 import { CreatureCompanion } from './CreatureCompanion';
 import { KineticYarnBall } from './KineticYarnBall';
-import type { Effects } from './Effects';
+import { stepUvFrame, type Effects } from './Effects';
 import type { Player } from './Player';
 import { makeMissile, type Special } from './FinaleArt';
 import { PuppetRig } from './PuppetRig';
@@ -224,19 +225,28 @@ export class Boss {
   private deathTimer = 0;
   private deathThudDone = false;
   private deathBurstStage = 0;
+  private knockVx = 0;
+  private knockVz = 0;
   private healsUsed = 0;
   private healDamageTaken = 0;
   private healSparkleTimer = 0;
   private readonly healRing: Mesh;
   private readonly healRingMat: StandardMaterial;
+  private readonly beamRibbonH: Mesh;
+  private readonly beamRibbonV: Mesh;
+  private readonly beamRibbonMat: StandardMaterial;
+  private readonly beamRibbonTex: Texture;
+  private readonly beamTelTex: Texture;
+  private readonly orbSheetTex: Texture;
+  private readonly beamMuzzle: Mesh;
+  private readonly beamMuzzleMat: StandardMaterial;
 
   constructor(scene: Scene, effects: Effects, audio: AudioManager) {
     this.scene = scene;
     this.effects = effects;
     this.audio = audio;
 
-    this.crescentTex = new Texture(ASSETS.slash.path, scene);
-    this.crescentTex.hasAlpha = true;
+    this.crescentTex = effects.getCrescentTexture();
     this.yarnTex = drawYarnTex(scene);
     this.cupTex = drawStarbucksCup(scene);
     this.splashTex = drawEspressoSplash(scene);
@@ -273,12 +283,13 @@ export class Boss {
       emissiveTint: new Color3(0.84, 0.82, 0.8),
     });
 
-    // Beam rig
+    // Beam rig (3-layer LoL laser: outer cylinder + crossed animated 8-frame plasma ribbons + muzzle flare)
     this.beamRoot = new TransformNode('beamRoot', scene);
-    this.beamMat = effects.createEmissiveMaterial('beamMat', new Color3(1, 0.42, 0.14), 0.45);
+    this.beamMat = effects.createEmissiveMaterial('beamMat', new Color3(1, 0.42, 0.14), 0.34);
+    this.beamMat.alphaMode = Engine.ALPHA_ADD;
     this.beamMesh = MeshBuilder.CreateCylinder(
       'energyBeam',
-      { diameter: 1.4, height: 24, tessellation: 12 },
+      { diameter: 1.55, height: 24, tessellation: 12 },
       scene,
     );
     this.beamMesh.rotation.x = Math.PI / 2;
@@ -289,22 +300,77 @@ export class Boss {
     this.beamMesh.parent = this.beamRoot;
     this.beamMesh.setEnabled(false);
 
-    this.beamTelMat = effects.createEmissiveMaterial('beamTelMat', new Color3(1, 0.28, 0.16), 0.5);
-    this.beamTelMesh = MeshBuilder.CreateBox('beamTel', { width: 0.24, height: 0.05, depth: 24 }, scene);
+    this.beamRibbonTex = effects.getBeamSheetTexture().clone();
+    this.beamRibbonTex.wrapU = Texture.CLAMP_ADDRESSMODE;
+    this.beamRibbonTex.wrapV = Texture.CLAMP_ADDRESSMODE;
+    stepUvFrame(this.beamRibbonTex, 0, 2, 4);
+    this.beamRibbonMat = effects.createAdditiveMaterial(
+      'beamRibbonMat',
+      this.beamRibbonTex,
+      new Color3(1, 0.72, 0.32),
+      1.0,
+    );
+    this.beamRibbonH = MeshBuilder.CreatePlane('beamRibbonH', { width: 24, height: 2.35 }, scene);
+    this.beamRibbonH.rotation.y = Math.PI / 2;
+    this.beamRibbonH.rotation.x = Math.PI / 2;
+    this.beamRibbonH.position.set(0, 1.3, 12);
+    this.beamRibbonH.material = this.beamRibbonMat;
+    this.beamRibbonH.parent = this.beamRoot;
+    this.beamRibbonH.setEnabled(false);
+
+    this.beamRibbonV = MeshBuilder.CreatePlane('beamRibbonV', { width: 24, height: 2.35 }, scene);
+    this.beamRibbonV.rotation.y = Math.PI / 2;
+    this.beamRibbonV.position.set(0, 1.3, 12);
+    this.beamRibbonV.material = this.beamRibbonMat;
+    this.beamRibbonV.parent = this.beamRoot;
+    this.beamRibbonV.setEnabled(false);
+
+    this.beamMuzzleMat = effects.createAdditiveMaterial(
+      'beamMuzzleMat',
+      effects.getFlareTexture(),
+      new Color3(1, 0.85, 0.48),
+      1.0,
+    );
+    this.beamMuzzle = MeshBuilder.CreatePlane('beamMuzzle', { size: 4.2 }, scene);
+    this.beamMuzzle.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    this.beamMuzzle.position.set(0, 1.3, 1.2);
+    this.beamMuzzle.material = this.beamMuzzleMat;
+    this.beamMuzzle.parent = this.beamRoot;
+    this.beamMuzzle.setEnabled(false);
+
+    this.beamTelTex = effects.getBeamCoreTexture().clone();
+    this.beamTelTex.wrapU = Texture.WRAP_ADDRESSMODE;
+    this.beamTelTex.wrapV = Texture.CLAMP_ADDRESSMODE;
+    this.beamTelTex.uScale = 2.8;
+    this.beamTelMat = effects.createAdditiveMaterial(
+      'beamTelMat',
+      this.beamTelTex,
+      new Color3(1, 0.28, 0.16),
+      0.75,
+    );
+    this.beamTelMesh = MeshBuilder.CreatePlane('beamTel', { width: 24, height: 1.55 }, scene);
+    this.beamTelMesh.rotation.x = Math.PI / 2;
+    this.beamTelMesh.rotation.y = Math.PI / 2;
     this.beamTelMesh.position.z = 12;
     this.beamTelMesh.position.y = 0.08;
     this.beamTelMesh.material = this.beamTelMat;
     this.beamTelMesh.parent = this.beamRoot;
     this.beamTelMesh.setEnabled(false);
 
-    // Interruptible boss heal aura ring
-    this.healRingMat = effects.createEmissiveMaterial('bossHealRingMat', new Color3(0.28, 0.96, 0.56), 0.72);
-    this.healRing = MeshBuilder.CreateTorus(
-      'bossHealRing',
-      { diameter: 4.6, thickness: 0.24, tessellation: 36 },
-      scene,
+    this.orbSheetTex = effects.getOrbSheetTexture().clone();
+    this.orbSheetTex.wrapU = Texture.CLAMP_ADDRESSMODE;
+    this.orbSheetTex.wrapV = Texture.CLAMP_ADDRESSMODE;
+    stepUvFrame(this.orbSheetTex, 0, 4, 2);
+
+    // Interruptible boss heal aura ring (ornate emerald-gold lotus mandala)
+    this.healRingMat = effects.createAdditiveMaterial(
+      'bossHealRingMat',
+      effects.getHealLotusTexture(),
+      new Color3(0.42, 1.0, 0.68),
+      0.95,
     );
-    this.healRing.scaling.y = 0.35;
+    this.healRing = MeshBuilder.CreatePlane('bossHealRing', { size: 5.6 }, scene);
+    this.healRing.rotation.x = Math.PI / 2;
     this.healRing.material = this.healRingMat;
     this.healRing.isPickable = false;
     this.healRing.setEnabled(false);
@@ -396,6 +462,8 @@ export class Boss {
     this.deathTimer = 0;
     this.deathThudDone = false;
     this.deathBurstStage = 0;
+    this.knockVx = 0;
+    this.knockVz = 0;
     this.healsUsed = 0;
     this.healDamageTaken = 0;
     this.healSparkleTimer = 0;
@@ -448,6 +516,9 @@ export class Boss {
     }
     this.ghosts.length = 0;
     this.beamMesh.setEnabled(false);
+    this.beamRibbonH.setEnabled(false);
+    this.beamRibbonV.setEnabled(false);
+    this.beamMuzzle.setEnabled(false);
     this.beamTelMesh.setEnabled(false);
     this.flourishMesh.setEnabled(false);
     this.flourishTimer = 0;
@@ -473,6 +544,14 @@ export class Boss {
     this.sprite.setExpression('wince');
 
     if (!quiet) {
+      this.effects.spawnImpactFlare(
+        this.pos.x,
+        1.9 + this.hoverHeight * 0.6,
+        this.pos.z,
+        new Color3(1.0, 0.88, 0.42),
+        isHeavy ? 4.2 : 2.6,
+        isHeavy ? 0.26 : 0.18,
+      );
       this.effects.spawnBurst(
         new Vector3(this.pos.x, 1.8 + this.hoverHeight, this.pos.z),
         new Color4(1, 0.84, 0.35, 1),
@@ -521,6 +600,75 @@ export class Boss {
     return true;
   }
 
+  /** Apply directional knockback impulse to the boss from sword swings or gun hits. */
+  applyKnockback(fromX: number, fromZ: number, force: number): void {
+    if (this.isDead() || this.state === 'phaseTransition') return;
+    const dx = this.pos.x - fromX;
+    const dz = this.pos.z - fromZ;
+    const dist = Math.hypot(dx, dz) || 1;
+    this.knockVx += (dx / dist) * force;
+    this.knockVz += (dz / dist) * force;
+    const maxKb = 14;
+    const len = Math.hypot(this.knockVx, this.knockVz);
+    if (len > maxKb) {
+      this.knockVx = (this.knockVx / len) * maxKb;
+      this.knockVz = (this.knockVz / len) * maxKb;
+    }
+  }
+
+  /**
+   * Player projectile / melee collision with boss projectiles:
+   * - Sword swings cleave & bounce boss projectiles away with spark flares!
+   * - Bullets shatter/knock back boss projectiles mid-flight!
+   */
+  deflectProjectiles(
+    hitX: number,
+    hitZ: number,
+    hitRadius: number,
+    fromX: number,
+    fromZ: number,
+    isMelee: boolean,
+    addShake: (v: number) => void,
+  ): boolean {
+    let hitAny = false;
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      if (p.age < 0) continue;
+      if (Math.hypot(p.x - hitX, p.z - hitZ) <= p.radius + hitRadius) {
+        hitAny = true;
+        this.effects.spawnImpactFlare(p.x, 1.0, p.z, p.color, isMelee ? 2.4 : 1.5, 0.18);
+        this.effects.spawnBurst(
+          new Vector3(p.x, 0.9, p.z),
+          new Color4(p.color.r, p.color.g, p.color.b, 1),
+          new Color4(1, 0.95, 0.72, 0.9),
+          isMelee ? 10 : 6,
+          7.0,
+          0.32,
+          0.24,
+        );
+        if (isMelee && p.kind !== 'statue') {
+          const dx = p.x - fromX;
+          const dz = p.z - fromZ;
+          const d = Math.hypot(dx, dz) || 1;
+          const spd = Math.hypot(p.vx, p.vz) * 1.15;
+          p.vx = (dx / d) * spd;
+          p.vz = (dz / d) * spd;
+          p.age = Math.max(p.age, 1.2);
+          this.audio.play('block');
+          addShake(0.08);
+        } else {
+          p.sprite?.dispose();
+          p.mesh?.dispose();
+          p.mat?.dispose();
+          this.projectiles.splice(i, 1);
+          this.audio.play('lightHit');
+        }
+        if (!isMelee) break;
+      }
+    }
+    return hitAny;
+  }
+
   private startPhaseTransition(addShake: (v: number) => void): void {
     this.phase = 2;
     this.state = 'phaseTransition';
@@ -540,6 +688,8 @@ export class Boss {
     this.sprite.triggerSquash(1.38, 0.7, 0.45);
     this.audio.play('phase2');
     addShake(0.6);
+    this.effects.spawnGroundShockwave(this.pos.x, this.pos.z, Color3.FromHexString(this.def.accent), 12.0, 0.72, true);
+    this.effects.spawnImpactFlare(this.pos.x, 2.2, this.pos.z, new Color3(1.0, 0.9, 0.48), 5.8, 0.34);
     this.effects.spawnBurst(
       new Vector3(this.pos.x, 2.2, this.pos.z),
       new Color4(1, 0.72, 0.18, 1),
@@ -643,9 +793,10 @@ export class Boss {
         lane.rotation.x = Math.PI / 2;
         lane.rotation.y = this.aimAngle - Math.PI / 2;
       } else {
-        mat = this.effects.createEmissiveMaterial('telLane', col, 0.34);
-        lane = MeshBuilder.CreateBox('telLane', { width: w, height: 0.03, depth: len }, this.scene);
-        lane.rotation.y = this.aimAngle;
+        mat = this.effects.createAdditiveMaterial('telLane', this.effects.getBeamCoreTexture(), col, 0.85);
+        lane = MeshBuilder.CreatePlane('telLane', { width: len, height: w * 1.15 }, this.scene);
+        lane.rotation.x = Math.PI / 2;
+        lane.rotation.y = this.aimAngle - Math.PI / 2;
       }
       lane.position.set(
         this.pos.x + Math.sin(this.aimAngle) * (len * 0.5),
@@ -660,34 +811,36 @@ export class Boss {
         const cp = this.companion.getPosition();
         this.leapFrom.set(cp.x, 0, cp.z);
         const dx=this.landing.x-cp.x,dz=this.landing.z-cp.z;
-        const lane=MeshBuilder.CreateBox('leap',{width:.25,height:.04,depth:Math.max(.1,Math.hypot(dx,dz))},this.scene);
+        const lane=MeshBuilder.CreatePlane('leap',{width:Math.max(.5,Math.hypot(dx,dz)),height:1.1},this.scene);
         lane.position.set(cp.x+dx/2,.08,cp.z+dz/2);
-        lane.rotation.y=Math.atan2(dx,dz);
-        const line=this.effects.createEmissiveMaterial('leap',col,.6);
+        lane.rotation.x = Math.PI / 2;
+        lane.rotation.y = Math.atan2(dx, dz) - Math.PI / 2;
+        const line=this.effects.createAdditiveMaterial('leap',this.effects.getBeamCoreTexture(),col,.9);
         lane.material=line;this.telegraphs.push({mesh:lane,mat:line});
       }
-      const mat = this.effects.createEmissiveMaterial('telRing', col, 0.55);
-      const ring = MeshBuilder.CreateTorus('telRing', { diameter: 6, thickness: 0.22, tessellation: 32 }, this.scene);
-      ring.position.set(this.landing.x, 0.06, this.landing.z);
-      ring.scaling.y = 0.25;
+      const mat = this.effects.createAdditiveMaterial('telRing', this.effects.getArcaneSigilTexture(), col, 0.85);
+      const ring = MeshBuilder.CreatePlane('telRing', { size: atk.fenrir ? 6.4 : 5.4 }, this.scene);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(this.landing.x, 0.08, this.landing.z);
       ring.material = mat;
       this.telegraphs.push({ mesh: ring, mat });
     } else if (atk.type === 'volley') {
       const cnt = this.phase === 2 ? atk.countP2 : atk.count;
       for (let i = 0; i < cnt; i++) {
         const a = this.aimAngle + (i - (cnt - 1) * 0.5) * atk.spreadRad;
-        const mat = this.effects.createEmissiveMaterial('telRay', col, 0.4);
-        const ray = MeshBuilder.CreateBox('telRay', { width: 0.14, height: 0.04, depth: 7.5 }, this.scene);
-        ray.rotation.y = a;
-        ray.position.set(this.pos.x + Math.sin(a) * 3.75, 0.06, this.pos.z + Math.cos(a) * 3.75);
+        const mat = this.effects.createAdditiveMaterial('telRay', this.effects.getBeamCoreTexture(), col, 0.78);
+        const ray = MeshBuilder.CreatePlane('telRay', { width: 8.4, height: 0.78 }, this.scene);
+        ray.rotation.x = Math.PI / 2;
+        ray.rotation.y = a - Math.PI / 2;
+        ray.position.set(this.pos.x + Math.sin(a) * 4.2, 0.07, this.pos.z + Math.cos(a) * 4.2);
         ray.material = mat;
         this.telegraphs.push({ mesh: ray, mat });
       }
     } else if (atk.type === 'meleeCombo') {
-      const mat = this.effects.createEmissiveMaterial('telArc', col, 0.35);
-      const disc = MeshBuilder.CreateDisc('telArc', { radius: atk.range * 0.85, tessellation: 24 }, this.scene);
+      const mat = this.effects.createAdditiveMaterial('telArc', this.effects.getArcaneSigilTexture(), col, 0.72);
+      const disc = MeshBuilder.CreatePlane('telArc', { size: atk.range * 1.9 }, this.scene);
       disc.rotation.x = Math.PI / 2;
-      disc.position.set(this.pos.x, 0.05, this.pos.z);
+      disc.position.set(this.pos.x, 0.07, this.pos.z);
       disc.material = mat;
       this.telegraphs.push({ mesh: disc, mat });
     }
@@ -803,22 +956,14 @@ export class Boss {
         const a = this.aimAngle + (i - (atk.waves - 1) * 0.5) * atk.spreadRad;
         const dirX = Math.sin(a);
         const dirZ = Math.cos(a);
-        const mat = new StandardMaterial('crescMat', this.scene);
-        mat.diffuseTexture = this.crescentTex;
-        mat.emissiveTexture = this.crescentTex;
-        mat.emissiveColor = col;
-        mat.diffuseColor = Color3.Black();
-        mat.disableLighting = true;
-        mat.useAlphaFromDiffuseTexture = true;
-        mat.backFaceCulling = false;
-        mat.transparencyMode = Material.MATERIAL_ALPHABLEND;
-        const mesh = MeshBuilder.CreatePlane('cresc', { width: 2.2, height: atk.width }, this.scene);
+        const mat = this.effects.createAdditiveMaterial('crescMat', this.crescentTex, col, 0.96);
+        const mesh = MeshBuilder.CreatePlane('cresc', { width: 2.8, height: atk.width * 1.25 }, this.scene);
         mesh.material = mat;
         mesh.rotation.x = Math.PI / 2;
         mesh.rotation.y = a - Math.PI / 2;
         const sx = this.pos.x + dirX * 1.2;
         const sz = this.pos.z + dirZ * 1.2;
-        mesh.position.set(sx, 0.55, sz);
+        mesh.position.set(sx, 0.62, sz);
         this.crescents.push({
           mesh,
           mat,
@@ -845,7 +990,12 @@ export class Boss {
       this.beamTickTimer = 0;
       this.beamTelMesh.setEnabled(false);
       this.beamMesh.setEnabled(true);
+      this.beamRibbonH.setEnabled(true);
+      this.beamRibbonV.setEnabled(true);
+      this.beamMuzzle.setEnabled(true);
       this.beamMat.emissiveColor = col;
+      this.beamRibbonMat.emissiveColor = Color3.Lerp(col, Color3.White(), 0.35);
+      this.beamMuzzleMat.emissiveColor = Color3.Lerp(col, Color3.White(), 0.45);
       this.audio.play('beam');
       addShake(0.26);
     } else if (atk.type === 'hazardZones') {
@@ -887,13 +1037,66 @@ export class Boss {
 
         let mesh: Mesh;
         if (atk.shape === 'strip') {
-          mesh = MeshBuilder.CreateBox('hazStrip', { width: atk.radius, height: 0.05, depth: 15 }, this.scene);
-          mesh.rotation.y = angle;
-          mesh.position.set(hx, 0.06, hz);
-        } else {
+          const stripMat = this.effects.createAdditiveMaterial(
+            'hazStripMat',
+            this.effects.getBeamCoreTexture(),
+            col,
+            0.88,
+          );
+          mesh = MeshBuilder.CreatePlane('hazStrip', { width: 15, height: atk.radius * 1.45 }, this.scene);
+          mesh.rotation.x = Math.PI / 2;
+          mesh.rotation.y = angle - Math.PI / 2;
+          mesh.position.set(hx, 0.08, hz);
+          mesh.material = stripMat;
+          this.hazards.push({
+            mesh,
+            mat: stripMat,
+            x: hx,
+            z: hz,
+            radius: atk.radius,
+            length: 15,
+            angle,
+            shape: atk.shape,
+            damage: atk.damage,
+            slowFactor: atk.slowFactor,
+            remaining: atk.duration + i * 0.24,
+            warmup: 0.45 + i * 0.24,
+            tickTimer: 0,
+          });
+          mat.dispose();
+          continue;
+        } else if (atk.shape === 'mayo') {
           mesh = MeshBuilder.CreatePlane('hazPlane', { size: atk.radius * 2 }, this.scene);
           mesh.rotation.x = Math.PI / 2;
           mesh.position.set(hx, 0.05, hz);
+        } else {
+          const sigilMat = this.effects.createAdditiveMaterial(
+            'hazSigilMat',
+            this.effects.getArcaneSigilTexture(),
+            col,
+            0.85,
+          );
+          mesh = MeshBuilder.CreatePlane('hazSigil', { size: atk.radius * 2.35 }, this.scene);
+          mesh.rotation.x = Math.PI / 2;
+          mesh.position.set(hx, 0.07, hz);
+          mesh.material = sigilMat;
+          this.hazards.push({
+            mesh,
+            mat: sigilMat,
+            x: hx,
+            z: hz,
+            radius: atk.radius,
+            length: 15,
+            angle,
+            shape: atk.shape,
+            damage: atk.damage,
+            slowFactor: atk.slowFactor,
+            remaining: atk.duration,
+            warmup: 0.45,
+            tickTimer: 0,
+          });
+          mat.dispose();
+          continue;
         }
         mesh.material = mat;
         this.hazards.push({
@@ -907,8 +1110,8 @@ export class Boss {
           shape: atk.shape,
           damage: atk.damage,
           slowFactor: atk.slowFactor,
-          remaining: atk.duration + (atk.shape === 'strip' ? i*.24 : 0),
-          warmup: atk.shape === 'strip' ? .45+i*.24 : .45,
+          remaining: atk.duration,
+          warmup: 0.45,
           tickTimer: 0,
         });
       }
@@ -933,11 +1136,12 @@ export class Boss {
       this.comboTickTimer = 0;
       this.attackDuration = atk.hits * 0.28;
     } else if (atk.type === 'orbitals') {
-      // Divine 26: spawn 26 orbiting particles around TROAKAR!
+      // Divine 26: spawn 26 orbiting animated 8-frame LoL plasma orbs around TROAKAR!
       for (let i = 0; i < atk.orbCount; i++) {
         const a = (i / atk.orbCount) * Math.PI * 2;
-        const mat = this.effects.createEmissiveMaterial('orbMat', col, 0.92);
-        const mesh = MeshBuilder.CreateSphere('orb26', { diameter: 0.42, segments: 6 }, this.scene);
+        const mat = this.effects.createAdditiveMaterial('orbMat', this.orbSheetTex, col, 0.96);
+        const mesh = MeshBuilder.CreatePlane('orb26', { size: 1.05 }, this.scene);
+        mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
         mesh.material = mat;
         const ox = this.pos.x + Math.cos(a) * 3.1;
         const oz = this.pos.z + Math.sin(a) * 3.1;
@@ -964,11 +1168,12 @@ export class Boss {
   }
 
   private spawnRadialRing(col: Color3, speed: number, maxRadius: number, damage: number, addShake: (v: number) => void): void {
-    const mat = this.effects.createEmissiveMaterial('radMat', col, 0.85);
-    const ring = MeshBuilder.CreateTorus('radRing', { diameter: 2, thickness: 0.38, tessellation: 40 }, this.scene);
+    const mat = this.effects.createAdditiveMaterial('radMat', this.effects.getShockwaveTexture(), col, 0.96);
+    const ring = MeshBuilder.CreatePlane('radRing', { size: 2 }, this.scene);
     const center=this.currentAttack.type==='radialWave' && this.currentAttack.fenrir && this.ringsSpawned===1 ? this.landing : this.pos;
-    ring.position.set(center.x, 0.2, center.z);
-    ring.scaling.set(1, 0.45, 1);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(center.x, 0.14, center.z);
+    ring.scaling.set(1, 1, 1);
     ring.material = mat;
     this.radials.push({
       ring,
@@ -981,6 +1186,10 @@ export class Boss {
       damage,
       hasHitPlayer: false,
     });
+    if (this.currentAttack.type === 'radialWave' && this.currentAttack.fenrir) {
+      this.effects.spawnGroundShockwave(center.x, center.z, col, maxRadius * 1.15, 0.56, true);
+    }
+    this.effects.spawnImpactFlare(center.x, 0.65, center.z, col, 3.8, 0.24);
     this.audio.play('shockwave');
     addShake(0.28);
   }
@@ -1179,10 +1388,11 @@ export class Boss {
     } else if (this.state === 'heal') {
       this.stateTimer += dt;
       const t = Math.min(1, this.stateTimer / 1.45);
-      const pulse = 0.88 + Math.sin(this.time * 18) * 0.14;
-      this.healRing.position.set(this.pos.x, 0.18 + Math.sin(this.time * 10) * 0.08, this.pos.z);
-      this.healRing.scaling.set(pulse * (1.2 - t * 0.25), 0.35, pulse * (1.2 - t * 0.25));
-      this.healRingMat.alpha = 0.48 + Math.sin(this.time * 20) * 0.24;
+      const pulse = 0.92 + Math.sin(this.time * 18) * 0.1;
+      this.healRing.position.set(this.pos.x, 0.16, this.pos.z);
+      this.healRing.rotation.y += dt * 1.9;
+      this.healRing.scaling.set(pulse * (1.22 - t * 0.22), pulse * (1.22 - t * 0.22), 1);
+      this.healRingMat.alpha = 0.65 + Math.sin(this.time * 20) * 0.28;
       this.healSparkleTimer -= dt;
       if (this.healSparkleTimer <= 0) {
         this.healSparkleTimer = 0.12;
@@ -1221,8 +1431,12 @@ export class Boss {
       }
     } else if (this.state === 'telegraph') {
       this.stateTimer += dt;
+      this.beamTelTex.uOffset -= dt * 3.2;
       for (const tm of this.telegraphs) {
-        tm.mat.alpha = 0.22 + Math.abs(Math.sin(this.time * 18)) * 0.42;
+        tm.mat.alpha = 0.36 + Math.abs(Math.sin(this.time * 18)) * 0.54;
+        if (tm.mesh.name === 'telRing' || tm.mesh.name === 'telArc') {
+          tm.mesh.rotation.y += dt * 1.9;
+        }
       }
       if (this.currentAttack.type === 'beam') {
         const atk = this.currentAttack;
@@ -1254,6 +1468,10 @@ export class Boss {
         this.beamAngle = this.beamStartAngle + t * (this.phase === 2 ? atk.sweepRad : 0);
         this.beamRoot.position.set(this.pos.x, this.hoverHeight * 0.4, this.pos.z);
         this.beamRoot.rotation.y = this.beamAngle;
+        stepUvFrame(this.beamRibbonTex, Math.floor(this.time * 24), 2, 4);
+        const mPulse = 0.92 + Math.sin(this.time * 36) * 0.22;
+        this.beamMuzzle.scaling.set(mPulse, mPulse, 1);
+        this.beamMuzzle.rotation.z += dt * 6;
         this.beamTickTimer -= dt;
         if (this.beamTickTimer <= 0) {
           this.beamTickTimer = 0.34;
@@ -1263,7 +1481,7 @@ export class Boss {
           const rz = player.pos.z - this.pos.z;
           const proj = rx * bx + rz * bz;
           if (proj > 0 && proj < 24 && Math.abs(rx * bz - rz * bx) < atk.width * 0.5 + 0.5) {
-            player.takeDamage(atk.damage, this.pos.x, this.pos.z, addShake);
+            player.takeDamage(atk.damage, this.pos.x, this.pos.z, addShake, false, 1.85);
           }
         }
       } else if (atk.type === 'dash') {
@@ -1312,17 +1530,17 @@ export class Boss {
           }
         }
         if (Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) < 2.2) {
-          player.takeDamage(atk.damage, this.pos.x, this.pos.z, addShake);
+          player.takeDamage(atk.damage, this.pos.x, this.pos.z, addShake, false, 1.9);
         }
       } else if (atk.type === 'meleeCombo') {
         this.comboTickTimer -= dt;
         if (this.comboHitsDone < atk.hits && this.comboTickTimer <= 0) {
           this.comboHitsDone += 1;
           this.comboTickTimer = 0.28;
-          this.effects.spawnSlash(this.pos, dirToPX, dirToPZ, atk.range);
+          this.effects.spawnSlash(this.pos, dirToPX, dirToPZ, atk.range, new Color3(atk.color[0], atk.color[1], atk.color[2]));
           this.audio.play('miss');
           if (Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) < atk.range) {
-            player.takeDamage(atk.damage, this.pos.x, this.pos.z, addShake);
+            player.takeDamage(atk.damage, this.pos.x, this.pos.z, addShake, false, 1.55);
           }
         }
       } else if (atk.type === 'orbitals') {
@@ -1344,6 +1562,9 @@ export class Boss {
       if (this.stateTimer >= this.attackDuration) {
         if (this.currentAttack.type === 'beam') {
           this.beamMesh.setEnabled(false);
+          this.beamRibbonH.setEnabled(false);
+          this.beamRibbonV.setEnabled(false);
+          this.beamMuzzle.setEnabled(false);
           this.beamTelMesh.setEnabled(false);
         }
         this.state = 'recovery';
@@ -1357,6 +1578,15 @@ export class Boss {
         this.state = 'chase';
         this.attackCooldown = this.phase === 2 ? BOSS_CONFIG.attackCooldownPhase2 : BOSS_CONFIG.attackCooldownPhase1;
       }
+    }
+
+    // Apply decaying directional knockback impulse from player weapons
+    if (Math.abs(this.knockVx) > 0.05 || Math.abs(this.knockVz) > 0.05) {
+      this.pos.x += this.knockVx * dt;
+      this.pos.z += this.knockVz * dt;
+      const kbDecay = Math.exp(-9.5 * dt);
+      this.knockVx *= kbDecay;
+      this.knockVz *= kbDecay;
     }
 
     const maxR = ARENA_CONFIG.radius - BOSS_CONFIG.radius;
@@ -1400,8 +1630,10 @@ export class Boss {
       const hit = Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < p.radius + 0.5;
       const out = p.returns ? p.age>2 : p.age>3 || Math.hypot(p.x,p.z)>ARENA_CONFIG.radius+1.5;
       if (hit) {
-        const res = player.takeDamage(p.damage, p.x, p.z, addShake);
+        const kbMult = p.kind === 'statue' ? 2.25 : p.kind === 'tarot' || p.kind === 'needle' ? 1.4 : 1.25;
+        const res = player.takeDamage(p.damage, p.x, p.z, addShake, false, kbMult);
         if (res === 'hit') {
+          this.effects.spawnImpactFlare(p.x, 1.0, p.z, p.color, p.kind === 'statue' ? 3.8 : 2.3, 0.22);
           if (p.kind === 'powderOrb') this.onGlamourHit?.();
           p.sprite?.dispose();
           p.mesh?.dispose();
@@ -1432,7 +1664,7 @@ export class Boss {
         const fwd = rx * c.dirX + rz * c.dirZ;
         const lat = Math.abs(rx * -c.dirZ + rz * c.dirX);
         if (Math.abs(fwd) <= 1.0 && lat <= c.width * 0.5) {
-          const res = player.takeDamage(c.damage, c.x, c.z, addShake);
+          const res = player.takeDamage(c.damage, c.x, c.z, addShake, false, 1.85);
           if (res === 'hit' || res === 'evaded') c.hasHitPlayer = true;
         }
       }
@@ -1446,12 +1678,13 @@ export class Boss {
     for (let i = this.radials.length - 1; i >= 0; i--) {
       const r = this.radials[i];
       r.radius += r.speed * dt;
-      r.ring.scaling.set(r.radius, 0.45, r.radius);
-      r.mat.alpha = Math.max(0, 0.88 * (1 - (r.radius / r.maxRadius) ** 2));
+      r.ring.scaling.set(r.radius, r.radius, 1);
+      r.ring.rotation.y += dt * 1.4;
+      r.mat.alpha = Math.max(0, 0.96 * (1 - (r.radius / r.maxRadius) ** 1.8));
       if (!r.hasHitPlayer) {
         const d = Math.hypot(player.pos.x - r.ox, player.pos.z - r.oz);
-        if (Math.abs(d - r.radius) < 0.5) {
-          const res = player.takeDamage(r.damage, r.ox, r.oz, addShake);
+        if (Math.abs(d - r.radius * 0.8) < 0.6) {
+          const res = player.takeDamage(r.damage, r.ox, r.oz, addShake, false, 2.0);
           if (res === 'hit' || res === 'evaded') r.hasHitPlayer = true;
         }
       }
@@ -1462,16 +1695,25 @@ export class Boss {
       }
     }
 
+    // Animate shared 8-frame plasma orb flipbook smoothly while orbitals exist
+    if (this.orbitals.length > 0) {
+      stepUvFrame(this.orbSheetTex, Math.floor(this.time * 16), 4, 2);
+    }
+
     for (let i = this.hazards.length - 1; i >= 0; i--) {
       const h = this.hazards[i];
       h.remaining -= dt;
       if(h.shape==='mayo' && h.warmup>0)h.mesh.scaling.setAll(.27+(1-h.warmup/.45)*.34);
       if (h.warmup > 0) {
         h.warmup -= dt;
-        h.mat.alpha = 0.22 + Math.abs(Math.sin(this.time * 22)) * 0.35;
+        h.mat.alpha = 0.28 + Math.abs(Math.sin(this.time * 22)) * 0.42;
       } else {
-        if(h.shape==='mayo')h.mesh.scaling.setAll(Math.min(1,h.mesh.scaling.x+dt*.48));
-        h.mat.alpha = h.shape === 'mayo' ? Math.min(0.86, h.remaining) : Math.min(0.62, h.remaining * 0.9);
+        if (h.shape === 'mayo') {
+          h.mesh.scaling.setAll(Math.min(1, h.mesh.scaling.x + dt * 0.48));
+        } else if (h.shape === 'circle' || h.shape === 'thread') {
+          h.mesh.rotation.y += dt * 1.3;
+        }
+        h.mat.alpha = h.shape === 'mayo' ? Math.min(0.86, h.remaining) : Math.min(0.92, h.remaining * 1.15);
         let inside = false;
         if (h.shape === 'strip') {
           const dx = player.pos.x - h.x;
@@ -1518,7 +1760,8 @@ export class Boss {
         o.z += o.vz * dt;
         o.mesh.position.set(o.x, 1.2, o.z);
         if (Math.hypot(player.pos.x - o.x, player.pos.z - o.z) < 0.72) {
-          player.takeDamage(o.damage, o.x, o.z, addShake);
+          player.takeDamage(o.damage, o.x, o.z, addShake, false, 1.35);
+          this.effects.spawnImpactFlare(o.x, 1.2, o.z, new Color3(0.92, 0.72, 1.0), 2.4, 0.2);
           o.mesh.dispose();
           o.mat.dispose();
           this.orbitals.splice(i, 1);
@@ -1564,7 +1807,6 @@ export class Boss {
   dispose(): void {
     this.clearHazards();
     this.yarnBall.dispose();
-    this.crescentTex.dispose();
     this.yarnTex.dispose();
     this.cupTex.dispose();
     this.splashTex.dispose();
@@ -1576,6 +1818,14 @@ export class Boss {
     for(const tex of this.specialTextures.values())tex.dispose();
     this.beamMesh.dispose();
     this.beamMat.dispose();
+    this.beamRibbonH.dispose();
+    this.beamRibbonV.dispose();
+    this.beamRibbonMat.dispose();
+    this.beamRibbonTex.dispose();
+    this.beamTelTex.dispose();
+    this.orbSheetTex.dispose();
+    this.beamMuzzle.dispose();
+    this.beamMuzzleMat.dispose();
     this.beamTelMesh.dispose();
     this.beamTelMat.dispose();
     this.beamRoot.dispose();

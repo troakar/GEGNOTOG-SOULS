@@ -3,6 +3,27 @@ import { assetPath } from '../config/assets';
 
 export type Special = 'needle'|'tarot'|'pill'|'statue';
 
+function safeRoundRect(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const rad = Math.min(r, w / 2, h / 2);
+  c.moveTo(x + rad, y);
+  c.lineTo(x + w - rad, y);
+  c.quadraticCurveTo(x + w, y, x + w, y + rad);
+  c.lineTo(x + w, y + h - rad);
+  c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  c.lineTo(x + rad, y + h);
+  c.quadraticCurveTo(x, y + h, x, y + h - rad);
+  c.lineTo(x, y + rad);
+  c.quadraticCurveTo(x, y, x + rad, y);
+  c.closePath();
+}
+
 // Textures shared by all missiles of the same kind for the whole run.
 export function makeMissile(scene:Scene,kind:Special,index:number):Texture {
   if(kind==='statue'){
@@ -15,7 +36,7 @@ export function makeMissile(scene:Scene,kind:Special,index:number):Texture {
   const c=tex.getContext() as CanvasRenderingContext2D;
   c.lineWidth=4;
   if(kind==='pill'){
-    c.beginPath();c.roundRect(11,37,106,54,27);c.clip();
+    c.beginPath();safeRoundRect(c,11,37,106,54,27);c.clip();
     c.fillStyle='#fffded';c.fillRect(0,0,128,128);
     c.fillStyle='#34d6d3';c.fillRect(64,0,64,128);
     c.fillStyle='#184264';c.font='bold 27px Arial';c.fillText('L',33,74);
@@ -28,7 +49,7 @@ export function makeMissile(scene:Scene,kind:Special,index:number):Texture {
     c.fillStyle='#77d5fa';c.fillRect(65,24,8,90);
     c.fillStyle='#fe398b';c.fillRect(37,111,54,15);
   } else {
-    c.fillStyle='#ffce69';c.beginPath();c.roundRect(16,2,96,124,8);c.fill();
+    c.fillStyle='#ffce69';c.beginPath();safeRoundRect(c,16,2,96,124,8);c.fill();
     c.fillStyle=['#311643','#153f57','#5a1731'][index];c.fillRect(21,7,86,114);
     c.strokeStyle='#ffd67d';c.strokeRect(26,12,76,104);
     c.fillStyle='#fff0a6';c.textAlign='center';c.font='bold 21px Georgia';

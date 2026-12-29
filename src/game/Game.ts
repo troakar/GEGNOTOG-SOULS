@@ -313,21 +313,34 @@ export class Game {
         this.boss.update(dt, this.player, shakeFn);
         this.input.setWeaponVisual(this.player.weapon);
 
-        // Machine gun tracer bullet hits (can also knock back Dasha's 3D kinetic yarn ball)
+        // Machine gun tracer bullet hits (collides with projectiles, yarn ball, and knocks back boss!)
         this.player.updateBullets(
           dt,
           this.boss.pos,
           !this.boss.isDead(),
           (dmg) => {
-            this.boss.takeDamage(dmg, shakeFn, false, true);
+            if (this.boss.takeDamage(dmg, shakeFn, false, true)) {
+              this.boss.applyKnockback(this.player.pos.x, this.player.pos.z, 2.8);
+            }
           },
-          (bx, bz) => this.boss.tryDeflectYarnBall(bx, bz, 0.5, this.player.pos.x, this.player.pos.z, false, shakeFn),
+          (bx, bz) =>
+            this.boss.tryDeflectYarnBall(bx, bz, 0.5, this.player.pos.x, this.player.pos.z, false, shakeFn) ||
+            this.boss.deflectProjectiles(bx, bz, 0.55, this.player.pos.x, this.player.pos.z, false, shakeFn),
         );
 
-        // Greatsword melee hits (3-hit combo with heavy finisher + yarn ball deflection/thread cutting!)
+        // Greatsword melee hits (3-hit combo with heavy finisher, knockback, yarn deflection & projectile cleave!)
         if (this.player.isAttackActive() && !this.boss.isDead()) {
           const hitCenter = this.player.getAttackHitCenter();
           this.boss.tryDeflectYarnBall(
+            hitCenter.x,
+            hitCenter.z,
+            PLAYER_CONFIG.attackRange * 0.55,
+            this.player.pos.x,
+            this.player.pos.z,
+            true,
+            shakeFn,
+          );
+          this.boss.deflectProjectiles(
             hitCenter.x,
             hitCenter.z,
             PLAYER_CONFIG.attackRange * 0.55,
@@ -340,6 +353,7 @@ export class Game {
           if (dist <= BOSS_CONFIG.radius + PLAYER_CONFIG.attackRange * 0.48) {
             const { damage, isHeavy } = this.player.consumeHitDamage();
             if (this.boss.takeDamage(damage, shakeFn, isHeavy)) {
+              this.boss.applyKnockback(this.player.pos.x, this.player.pos.z, isHeavy ? 8.5 : 4.8);
               this.hitstopTimer = isHeavy
                 ? PLAYER_CONFIG.attackHitstop * 1.4
                 : PLAYER_CONFIG.attackHitstop;
