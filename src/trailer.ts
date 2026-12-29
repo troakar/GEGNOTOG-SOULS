@@ -11,37 +11,30 @@ import {
   Scene,
   StandardMaterial,
   Texture,
+  TransformNode,
   Vector3,
 } from '@babylonjs/core';
-import { assetPath, BODIES, CREATURES } from './config/assets';
-import { BOSS_ROSTER } from './config/bosses';
+import { assetPath, BODIES, CREATURES, FACES } from './config/assets';
+import { BOSS_ROSTER, PLAYER_GUNNER_STYLE, PLAYER_KNIGHT_STYLE } from './config/bosses';
 import { LEVELS } from './config/levels';
 import { drawMakeupBrush, drawPowderOrb, drawStarbucksCup } from './game/AnekimArt';
-import { Effects } from './game/Effects';
+import { Effects, stepUvFrame } from './game/Effects';
 import { PuppetRig } from './game/PuppetRig';
 import { Scenery } from './game/Scenery';
 import { SPRITE_PROFILES } from './game/SpriteAnimator';
 
 const TW = 1080;
 const TH = 1920;
-const DURATION = 19.5;
-
-interface TrailerStage {
-  name: string;
-  levelIdx: number;
-  bossIdx: number;
-  scenery?: Scenery;
-}
+const DURATION = 21.0;
 
 class TrailerAudio {
   private ctx: AudioContext | null = null;
   private dest: MediaStreamAudioDestinationNode | null = null;
   private master: GainNode | null = null;
-  private riotBuffer: AudioBuffer | null = null;
-  private activeNodes: AudioNode[] = [];
+  private trackBuf: AudioBuffer | null = null;
   private sourceNode: AudioBufferSourceNode | null = null;
-  private loadedRiot = false;
-  private beatIntervalId: number | null = null;
+  private activeNodes: AudioNode[] = [];
+  private loadedTrack = false;
 
   async unlock(): Promise<MediaStream | null> {
     if (!this.ctx) {
@@ -61,26 +54,24 @@ class TrailerAudio {
     if (this.ctx.state === 'suspended') {
       await this.ctx.resume().catch(() => undefined);
     }
-    if (!this.loadedRiot) {
-      this.loadedRiot = true;
-      try {
-        const res = await fetch(assetPath('audio/riot.mp3'));
-        if (res.ok) {
-          const arr = await res.arrayBuffer();
-          this.riotBuffer = await this.ctx.decodeAudioData(arr);
+    if (!this.loadedTrack) {
+      this.loadedTrack = true;
+      for (const path of ['assets/audio/music/track_4.mp3', 'assets/audio/music/deathbyromy.mp3']) {
+        try {
+          const res = await fetch(assetPath(path));
+          if (res.ok) {
+            this.trackBuf = await this.ctx.decodeAudioData(await res.arrayBuffer());
+            break;
+          }
+        } catch {
+          // try next track
         }
-      } catch {
-        this.riotBuffer = null;
       }
     }
     return this.dest?.stream ?? null;
   }
 
   stopAll(): void {
-    if (this.beatIntervalId !== null) {
-      window.clearInterval(this.beatIntervalId);
-      this.beatIntervalId = null;
-    }
     if (this.sourceNode) {
       try {
         this.sourceNode.stop();
@@ -97,84 +88,17 @@ class TrailerAudio {
   }
 
   startMusic(): void {
-    if (!this.ctx || !this.master) return;
+    if (!this.ctx || !this.master || !this.trackBuf) return;
     this.stopAll();
-    if (this.riotBuffer) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.riotBuffer;
-      src.loop = true;
-      const g = this.ctx.createGain();
-      g.gain.value = 0.65;
-      src.connect(g).connect(this.master);
-      src.start();
-      this.sourceNode = src;
-      this.activeNodes.push(g);
-      return;
-    }
-    // Fallback aggressive ~140 BPM WebAudio riot beat
-    const stepMs = (60 / 140 / 2) * 1000; // 8th notes
-    let step = 0;
-    const playStep = () => {
-      if (!this.ctx || !this.master) return;
-      const t = this.ctx.currentTime;
-      const barStep = step % 16;
-      const elapsed = step * (stepMs / 1000);
-      if (elapsed > 15.85) return; // cut to black at CTA
-
-      // Distorted four-on-the-floor kick after intro (or quiet pulse in intro)
-      if (barStep % 2 === 0 && (elapsed >= 4.1 || barStep % 4 === 0)) {
-        const kick = this.ctx.createOscillator();
-        const kg = this.ctx.createGain();
-        kick.type = elapsed >= 4.1 ? 'sawtooth' : 'sine';
-        kick.frequency.setValueAtTime(elapsed >= 4.1 ? 140 : 95, t);
-        kick.frequency.exponentialRampToValueAtTime(34, t + 0.14);
-        const lp = this.ctx.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.value = elapsed >= 4.1 ? 380 : 180;
-        kg.gain.setValueAtTime(elapsed >= 4.1 ? 0.5 : 0.18, t);
-        kg.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-        kick.connect(lp).connect(kg).connect(this.master);
-        kick.start(t);
-        kick.stop(t + 0.18);
-      }
-      // Aggressive hi-hat & snare after drop
-      if (elapsed >= 4.2) {
-        if (barStep === 4 || barStep === 12) this.noiseHit(0.11, 0.24, 1800, 'bandpass');
-        else this.noiseHit(0.035, 0.09, 6500, 'highpass');
-      }
-      // Grinding bassline + riot siren stab
-      if (elapsed >= 4.2 && elapsed < 15.8) {
-        const notes = [55, 55, 65.4, 55, 73.4, 55, 61.7, 49];
-        const f = notes[barStep % notes.length] * (elapsed >= 13.5 ? 1.5 : 1);
-        const bass = this.ctx.createOscillator();
-        const bg = this.ctx.createGain();
-        bass.type = 'sawtooth';
-        bass.frequency.setValueAtTime(f, t);
-        const lp = this.ctx.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.value = 520;
-        bg.gain.setValueAtTime(0.14, t);
-        bg.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-        bass.connect(lp).connect(bg).connect(this.master);
-        bass.start(t);
-        bass.stop(t + 0.19);
-      }
-      if (elapsed >= 11.0 && elapsed < 13.5 && barStep % 8 === 0) {
-        const sir = this.ctx.createOscillator();
-        const sg = this.ctx.createGain();
-        sir.type = 'sawtooth';
-        sir.frequency.setValueAtTime(620, t);
-        sir.frequency.linearRampToValueAtTime(980, t + 0.35);
-        sg.gain.setValueAtTime(0.06, t);
-        sg.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
-        sir.connect(sg).connect(this.master);
-        sir.start(t);
-        sir.stop(t + 0.4);
-      }
-      step += 1;
-    };
-    playStep();
-    this.beatIntervalId = window.setInterval(playStep, stepMs);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.trackBuf;
+    src.loop = true;
+    const g = this.ctx.createGain();
+    g.gain.value = 0.7;
+    src.connect(g).connect(this.master);
+    src.start();
+    this.sourceNode = src;
+    this.activeNodes.push(g);
   }
 
   private noiseHit(dur: number, peak: number, freq: number, type: BiquadFilterType, sweepTo?: number): void {
@@ -199,12 +123,8 @@ class TrailerAudio {
     src.stop(t + dur + 0.03);
   }
 
-  sfxRiser(): void {
-    this.noiseHit(2.35, 0.22, 180, 'bandpass', 3200);
-  }
-
   sfxWhoosh(): void {
-    this.noiseHit(0.32, 0.26, 1600, 'bandpass', 260);
+    this.noiseHit(0.28, 0.24, 1700, 'bandpass', 260);
   }
 
   sfxSubDrop(): void {
@@ -213,33 +133,33 @@ class TrailerAudio {
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(62, t);
-    osc.frequency.exponentialRampToValueAtTime(22, t + 1.15);
+    osc.frequency.setValueAtTime(66, t);
+    osc.frequency.exponentialRampToValueAtTime(22, t + 1.1);
     g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(0.75, t + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 1.25);
+    g.gain.linearRampToValueAtTime(0.72, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
     osc.connect(g).connect(this.master);
     osc.start(t);
-    osc.stop(t + 1.3);
+    osc.stop(t + 1.25);
   }
 
-  sfxStampSlam(): void {
+  sfxSlam(): void {
     if (!this.ctx || !this.master) return;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'square';
-    osc.frequency.setValueAtTime(140, t);
+    osc.frequency.setValueAtTime(145, t);
     osc.frequency.exponentialRampToValueAtTime(28, t + 0.24);
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 440;
-    g.gain.setValueAtTime(0.58, t);
+    lp.frequency.value = 460;
+    g.gain.setValueAtTime(0.55, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
     osc.connect(lp).connect(g).connect(this.master);
     osc.start(t);
     osc.stop(t + 0.3);
-    this.noiseHit(0.14, 0.34, 900, 'lowpass', 180);
+    this.noiseHit(0.14, 0.32, 950, 'lowpass', 180);
   }
 
   sfxGlitch(): void {
@@ -248,31 +168,12 @@ class TrailerAudio {
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'square';
-    osc.frequency.setValueAtTime(280 + Math.random() * 1400, t);
-    osc.frequency.setValueAtTime(180 + Math.random() * 900, t + 0.04);
-    g.gain.setValueAtTime(0.18, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    osc.frequency.setValueAtTime(300 + Math.random() * 1400, t);
+    g.gain.setValueAtTime(0.16, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
     osc.connect(g).connect(this.master);
     osc.start(t);
-    osc.stop(t + 0.1);
-  }
-
-  sfxGlassHit(): void {
-    this.noiseHit(0.55, 0.38, 4200, 'highpass', 900);
-    if (!this.ctx || !this.master) return;
-    const t = this.ctx.currentTime;
-    for (const f of [1320, 1760, 2240]) {
-      const o = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      o.type = 'triangle';
-      o.frequency.setValueAtTime(f, t);
-      o.frequency.exponentialRampToValueAtTime(f * 0.45, t + 0.35);
-      g.gain.setValueAtTime(0.12, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
-      o.connect(g).connect(this.master);
-      o.start(t);
-      o.stop(t + 0.4);
-    }
+    osc.stop(t + 0.09);
   }
 }
 
@@ -282,13 +183,11 @@ export function startTrailerMode(
   controlsRoot: HTMLElement,
   overlayRoot: HTMLElement,
 ): void {
-  // Hide regular game UI completely
   hudRoot.style.display = 'none';
   controlsRoot.style.display = 'none';
   overlayRoot.innerHTML = '';
   overlayRoot.style.pointerEvents = 'auto';
 
-  // Size WebGL canvas offscreen to crisp 1080x1920
   glCanvas.width = TW;
   glCanvas.height = TH;
   glCanvas.style.position = 'fixed';
@@ -297,7 +196,6 @@ export function startTrailerMode(
   glCanvas.style.width = `${TW}px`;
   glCanvas.style.height = `${TH}px`;
 
-  // Visible 2D composite canvas (1080x1920 internal, scaled cleanly to viewport)
   const wrap = document.createElement('div');
   wrap.style.cssText =
     'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#070504;padding:12px;font-family:Georgia,serif;';
@@ -312,14 +210,14 @@ export function startTrailerMode(
   const btnStyle =
     'padding:10px 20px;font-family:Georgia,serif;font-size:14px;letter-spacing:.12em;color:#f5e4be;background:#261810;border:1px solid #d5b470;cursor:pointer;';
   const recBtn = document.createElement('button');
-  recBtn.textContent = 'START & RECORD';
+  recBtn.textContent = 'START & RECORD (AAA+ v2)';
   recBtn.style.cssText = btnStyle + 'background:#6e1414;border-color:#ff8f70;';
   const prevBtn = document.createElement('button');
-  prevBtn.textContent = 'PREVIEW (без записи)';
+  prevBtn.textContent = 'PREVIEW';
   prevBtn.style.cssText = btnStyle;
   const statusEl = document.createElement('span');
   statusEl.style.cssText = 'color:#d5b470;font:12px monospace;';
-  statusEl.textContent = 'READY · 1080×1920 (9:16) · 19s';
+  statusEl.textContent = 'READY · AAA+ v2 · 1080×1920 · 21.0s';
 
   bar.append(recBtn, prevBtn, statusEl);
   wrap.append(compCanvas, bar);
@@ -328,7 +226,6 @@ export function startTrailerMode(
   const ctx = compCanvas.getContext('2d')!;
   const audio = new TrailerAudio();
 
-  // Build lightweight Babylon scene reusing existing assets
   const engine = new Engine(glCanvas, true, { preserveDrawingBuffer: true, stencil: false });
   engine.setHardwareScalingLevel(1);
   const scene = new Scene(engine);
@@ -336,32 +233,40 @@ export function startTrailerMode(
   scene.fogMode = Scene.FOGMODE_EXP2;
 
   const hemi = new HemisphericLight('tHemi', new Vector3(0, 1, 0), scene);
-  hemi.intensity = 0.85;
-  const key = new DirectionalLight('tKey', new Vector3(-0.4, -1, 0.4), scene);
-  key.intensity = 1.0;
+  hemi.intensity = 0.88;
+  const key = new DirectionalLight('tKey', new Vector3(-0.35, -1, 0.45), scene);
+  key.intensity = 1.05;
 
   const floorMat = new StandardMaterial('tFloor', scene);
   const wallMat = new StandardMaterial('tWall', scene);
   const trimMat = new StandardMaterial('tTrim', scene);
 
-  const camera = new FreeCamera('tCam', new Vector3(0, 6, -16), scene);
-  camera.fov = 0.95;
+  const camera = new FreeCamera('tCam', new Vector3(0, 5.5, -14), scene);
+  camera.fov = 0.92;
   camera.minZ = 0.3;
   camera.maxZ = 140;
 
   const effects = new Effects(scene);
   const bossIdxById = (id: string) => Math.max(0, BOSS_ROSTER.findIndex((b) => b.id === id));
-  const stages: TrailerStage[] = [
-    { name: 'roma', levelIdx: 0, bossIdx: bossIdxById('roma') },
-    { name: 'dasha', levelIdx: 1, bossIdx: bossIdxById('dasha') },
-    { name: 'anekim', levelIdx: 2, bossIdx: bossIdxById('anekim') },
-    { name: 'troakar', levelIdx: 3, bossIdx: bossIdxById('troakar') },
-    { name: 'gognitog', levelIdx: 5, bossIdx: bossIdxById('gognitog') },
-  ];
 
-  // Shared hero/boss rig reused across cuts
+  // HERO RIG (new 96-sprite body atlas + 9-angle hooded mask + 4-frame depth walk!)
+  const heroRig = new PuppetRig(scene, {
+    name: 'tHero',
+    bodyStyle: PLAYER_KNIGHT_STYLE,
+    faceSheetPath: FACES.namelessMask,
+    staticFace: true,
+    bodyWidth: 3.3,
+    bodyHeight: 3.3,
+    headSize: 1.2,
+    headOffsetY: 2.5,
+    shadowRadius: 0.85,
+    emissiveTint: new Color3(0.92, 0.92, 0.94),
+    animProfile: SPRITE_PROFILES.hero,
+  });
+
+  // BOSS RIG (all 5 photo-atlas bosses + Gognitog 16-expression sheet!)
   const bossDef0 = BOSS_ROSTER[0];
-  const rig = new PuppetRig(scene, {
+  const bossRig = new PuppetRig(scene, {
     name: 'tBoss',
     bodyStyle: bossDef0.body,
     faceSheetPath: bossDef0.face,
@@ -371,11 +276,11 @@ export function startTrailerMode(
     headSize: bossDef0.headSize,
     headOffsetY: bossDef0.headOffsetY,
     shadowRadius: 1.5,
-    emissiveTint: new Color3(0.9, 0.88, 0.86),
+    emissiveTint: new Color3(0.92, 0.9, 0.88),
     animProfile: SPRITE_PROFILES.bossDefault,
   });
 
-  // Safe cached extra planes for creatures & Anekim props
+  // Billboards for creatures & props
   const makeBillboard = (name: string, tex: Texture, w: number, h: number) => {
     tex.hasAlpha = true;
     const mat = new StandardMaterial(name + '_m', scene);
@@ -394,80 +299,180 @@ export function startTrailerMode(
     return m;
   };
 
-  const danteMesh = makeBillboard('tDante', new Texture(CREATURES.danteRagnarok, scene), 6.2, 6.2);
+  const danteMesh = makeBillboard('tDante', new Texture(CREATURES.danteRagnarok, scene), 6.8, 6.8);
   const nyusyaMesh = makeBillboard('tNyusya', new Texture(CREATURES.nyusya, scene), 3.4, 3.3);
-  const mascotMesh = makeBillboard('tMascot', new Texture(CREATURES.mascot1c, scene), 6.4, 6.6);
-  const cupMesh = makeBillboard('tCup', drawStarbucksCup(scene), 3.4, 3.4);
-  const brushMesh = makeBillboard('tBrush', drawMakeupBrush(scene), 3.4, 3.4);
-  const orbMesh = makeBillboard('tOrb', drawPowderOrb(scene), 2.1, 2.1);
+  const mascotMesh = makeBillboard('tMascot', new Texture(CREATURES.mascot1c, scene), 6.8, 7.0);
+  const cupMesh = makeBillboard('tCup', drawStarbucksCup(scene), 3.2, 3.2);
+  const brushMesh = makeBillboard('tBrush', drawMakeupBrush(scene), 3.2, 3.2);
+  const orbPropMesh = makeBillboard('tOrbProp', drawPowderOrb(scene), 1.9, 1.9);
 
-  // Quick 3D yarn sphere for Dasha shot
-  const yarnMat = new StandardMaterial('tYarnM', scene);
-  yarnMat.emissiveColor = new Color3(1, 0.34, 0.64);
-  yarnMat.diffuseColor = new Color3(1, 0.72, 0.3);
-  const yarnMesh = MeshBuilder.CreateTorus('tYarn', { diameter: 4.8, thickness: 1.1, tessellation: 28 }, scene);
-  yarnMesh.material = yarnMat;
-  yarnMesh.setEnabled(false);
+  // High-craft 3D parallax Kinetic Yarn Ball for Dasha scene
+  const yarnRoot = new TransformNode('tYarnRoot', scene);
+  const yarnCoreMat = new StandardMaterial('tYarnCoreM', scene);
+  yarnCoreMat.emissiveColor = new Color3(0.85, 0.2, 0.48);
+  yarnCoreMat.diffuseColor = new Color3(1.0, 0.45, 0.72);
+  const yarnCore = MeshBuilder.CreateSphere('tYarnCore', { diameter: 4.4, segments: 20 }, scene);
+  yarnCore.material = yarnCoreMat;
+  yarnCore.parent = yarnRoot;
+  const yarnRings: Mesh[] = [];
+  const ringCols = [new Color3(1, 0.34, 0.62), new Color3(1, 0.82, 0.3), new Color3(0.3, 0.9, 0.72)];
+  for (let i = 0; i < 3; i++) {
+    const rm = new StandardMaterial('tYarnRM_' + i, scene);
+    rm.emissiveColor = ringCols[i];
+    const r = MeshBuilder.CreateTorus('tYarnR_' + i, { diameter: 4.7 + i * 0.28, thickness: 0.34, tessellation: 28 }, scene);
+    r.rotation.set(0.5 * i, 0.8 * i, 0.4);
+    r.material = rm;
+    r.parent = yarnRoot;
+    yarnRings.push(r);
+  }
+  yarnRoot.setEnabled(false);
+
+  // Arcane sigil & emerald-gold heal lotus ground rings
+  const sigilMat = effects.createAdditiveMaterial('tSigilM', effects.getArcaneSigilTexture(), new Color3(0.35, 0.85, 1.0), 0.92);
+  const sigilPlane = MeshBuilder.CreatePlane('tSigil', { size: 7.4 }, scene);
+  sigilPlane.rotation.x = Math.PI / 2;
+  sigilPlane.position.y = 0.09;
+  sigilPlane.material = sigilMat;
+  sigilPlane.setEnabled(false);
+
+  const healMat = effects.createAdditiveMaterial('tHealM', effects.getHealLotusTexture(), new Color3(0.42, 1.0, 0.68), 0.98);
+  const healPlane = MeshBuilder.CreatePlane('tHeal', { size: 6.8 }, scene);
+  healPlane.rotation.x = Math.PI / 2;
+  healPlane.position.y = 0.14;
+  healPlane.material = healMat;
+  healPlane.setEnabled(false);
+
+  // Animated 8-frame LoL plasma beam for Gognitog ascension
+  const beamRoot = new TransformNode('tBeamRoot', scene);
+  const beamTex = effects.getBeamSheetTexture().clone();
+  beamTex.wrapU = Texture.CLAMP_ADDRESSMODE;
+  beamTex.wrapV = Texture.CLAMP_ADDRESSMODE;
+  stepUvFrame(beamTex, 0, 2, 4);
+  const beamMat = effects.createAdditiveMaterial('tBeamM', beamTex, new Color3(1.0, 0.62, 0.22), 1.0);
+  const beamH = MeshBuilder.CreatePlane('tBeamH', { width: 22, height: 2.9 }, scene);
+  beamH.rotation.set(Math.PI / 2, Math.PI / 2, 0);
+  beamH.position.set(0, 3.2, -11);
+  beamH.material = beamMat;
+  beamH.parent = beamRoot;
+  const beamV = MeshBuilder.CreatePlane('tBeamV', { width: 22, height: 2.9 }, scene);
+  beamV.rotation.y = Math.PI / 2;
+  beamV.position.set(0, 3.2, -11);
+  beamV.material = beamMat;
+  beamV.parent = beamRoot;
+  const beamMuzzleMat = effects.createAdditiveMaterial('tBeamMuz', effects.getFlareTexture(), new Color3(1, 0.88, 0.48), 1.0);
+  const beamMuzzle = MeshBuilder.CreatePlane('tBeamMuzP', { size: 5.5 }, scene);
+  beamMuzzle.billboardMode = Mesh.BILLBOARDMODE_ALL;
+  beamMuzzle.position.set(0, 3.2, -1.0);
+  beamMuzzle.material = beamMuzzleMat;
+  beamMuzzle.parent = beamRoot;
+  beamRoot.setEnabled(false);
+
+  // Animated 8-frame Divine 26 plasma orbs & spectral crescents for Troakar
+  const orbTex = effects.getOrbSheetTexture().clone();
+  orbTex.wrapU = Texture.CLAMP_ADDRESSMODE;
+  orbTex.wrapV = Texture.CLAMP_ADDRESSMODE;
+  stepUvFrame(orbTex, 0, 4, 2);
+  const orbMat = effects.createAdditiveMaterial('tOrb26M', orbTex, new Color3(0.84, 0.56, 1.0), 0.98);
+  const orbs26: Mesh[] = [];
+  for (let i = 0; i < 16; i++) {
+    const o = MeshBuilder.CreatePlane('tOrb26_' + i, { size: 1.2 }, scene);
+    o.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    o.material = orbMat;
+    o.setEnabled(false);
+    orbs26.push(o);
+  }
+  const crescMat = effects.createAdditiveMaterial('tCrescM', effects.getCrescentTexture(), new Color3(0.82, 0.48, 1.0), 0.98);
+  const crescPlane = MeshBuilder.CreatePlane('tCresc', { width: 3.4, height: 4.8 }, scene);
+  crescPlane.rotation.set(Math.PI / 2, Math.PI / 2, 0);
+  crescPlane.material = crescMat;
+  crescPlane.setEnabled(false);
+
+  // Glowing machine-gun tracer planes for Anekim duel
+  const tracerMat = effects.createAdditiveMaterial('tTracerM', effects.getBeamCoreTexture(), new Color3(1.0, 0.86, 0.35), 1.0);
+  const tracers: Mesh[] = [];
+  for (let i = 0; i < 4; i++) {
+    const tr = MeshBuilder.CreatePlane('tTracer_' + i, { width: 3.0, height: 0.72 }, scene);
+    tr.rotation.set(Math.PI / 2, Math.PI / 2, 0);
+    tr.material = tracerMat;
+    tr.setEnabled(false);
+    tracers.push(tr);
+  }
 
   let currentScenery: Scenery | null = null;
   let activeStageKey = '';
-  const loadStage = (keyName: string, levelIdx: number, bossIdx: number | null) => {
+  const hideExtras = () => {
+    danteMesh.setEnabled(false);
+    nyusyaMesh.setEnabled(false);
+    mascotMesh.setEnabled(false);
+    cupMesh.setEnabled(false);
+    brushMesh.setEnabled(false);
+    orbPropMesh.setEnabled(false);
+    yarnRoot.setEnabled(false);
+    sigilPlane.setEnabled(false);
+    healPlane.setEnabled(false);
+    beamRoot.setEnabled(false);
+    crescPlane.setEnabled(false);
+    for (const o of orbs26) o.setEnabled(false);
+    for (const tr of tracers) tr.setEnabled(false);
+  };
+
+  const loadStage = (keyName: string, levelIdx: number, bossIdx: number | null, flyingGog = false) => {
     if (activeStageKey === keyName) return;
     activeStageKey = keyName;
     const lvl = LEVELS[levelIdx];
     const col = Color3.FromHexString;
     scene.fogColor = col(lvl.fog);
     scene.clearColor = Color4.FromColor3(scene.fogColor);
-    scene.fogDensity = lvl.density * 0.85;
+    scene.fogDensity = lvl.density * 0.78;
     floorMat.diffuseColor = col(lvl.floor);
     wallMat.diffuseColor = col(lvl.wall);
     hemi.diffuse = col(lvl.sky);
     key.diffuse = col(lvl.sun);
     trimMat.diffuseColor = col(lvl.glow);
-    trimMat.emissiveColor = col(lvl.glow).scale(0.32);
+    trimMat.emissiveColor = col(lvl.glow).scale(0.38);
 
     currentScenery?.dispose();
     floorMat.diffuseTexture?.dispose();
     wallMat.diffuseTexture?.dispose();
-    currentScenery = new Scenery(scene, lvl, 1337 + levelIdx * 77, 1, key, floorMat, wallMat, trimMat);
-
-    danteMesh.setEnabled(false);
-    nyusyaMesh.setEnabled(false);
-    mascotMesh.setEnabled(false);
-    cupMesh.setEnabled(false);
-    brushMesh.setEnabled(false);
-    orbMesh.setEnabled(false);
-    yarnMesh.setEnabled(false);
+    currentScenery = new Scenery(scene, lvl, 2027 + levelIdx * 97, 1, key, floorMat, wallMat, trimMat);
+    hideExtras();
 
     if (bossIdx === null) {
-      rig.setVisible(false);
+      bossRig.setVisible(false);
       return;
     }
     const def = BOSS_ROSTER[bossIdx];
-    rig.setVisible(true);
-    rig.setFaceSheet(def.face, Boolean(def.staticFace));
-    rig.setBodyStyle(def.body, def.scale, def.headSize, def.headOffsetY);
-    rig.setAnimProfile(def.id === 'gognitog' ? SPRITE_PROFILES.gognitog : SPRITE_PROFILES.bossDefault);
-    rig.setFlyingHeadMode(def.id === 'gognitog', def.id === 'gognitog' ? BODIES.bossHalo : undefined, false);
-    rig.setPosition(0, 0, 0);
-    rig.setExpression(def.id === 'gognitog' ? 'roar' : 'evilGrin');
-    rig.animator.setState('rage');
+    bossRig.setVisible(true);
+    bossRig.setFaceSheet(def.face, Boolean(def.staticFace));
+    bossRig.setBodyStyle(def.body, def.scale, def.headSize, def.headOffsetY);
+    bossRig.setAnimProfile(def.id === 'gognitog' ? SPRITE_PROFILES.gognitog : SPRITE_PROFILES.bossDefault);
+    bossRig.setFlyingHeadMode(flyingGog, flyingGog ? BODIES.bossHalo : undefined, flyingGog);
+    bossRig.setPosition(0, 1.5, 0);
+    bossRig.setExpression(def.id === 'gognitog' ? 'roar' : 'evilGrin');
+    bossRig.animator.setState('rage');
   };
 
-  // Start preloaded on NET NALA
-  loadStage('atrium', 5, null);
+  loadStage('cold_open', 5, null);
 
   let playing = false;
   let recording = false;
+  let manualStepping = false;
   let t = 0;
   let lastFrameMs = 0;
   let flashAlpha = 0;
   let flashColor = '#ffffff';
   let shakeMag = 0;
-  let firedEvents = new Set<string>();
-  let lastStaccatoIdx = -1;
+  const firedEvents = new Set<string>();
+  let lastMontageIdx = -1;
   let recorder: MediaRecorder | null = null;
   let recordedChunks: Blob[] = [];
+
+  const embers = Array.from({ length: 46 }, (_, i) => ({
+    x: ((i * 197) % TW),
+    y: ((i * 313) % TH),
+    r: 2 + (i % 5),
+    vy: 35 + (i % 7) * 18,
+  }));
 
   const fireOnce = (id: string, fn: () => void) => {
     if (firedEvents.has(id)) return;
@@ -477,32 +482,29 @@ export function startTrailerMode(
 
   const triggerCut = (col = '#ffffff', shake = 28) => {
     flashColor = col;
-    flashAlpha = 0.85;
+    flashAlpha = 0.84;
     shakeMag = shake;
   };
 
   const startPlayback = async (doRecord: boolean) => {
+    manualStepping = false;
     const audioStream = await audio.unlock();
     audio.startMusic();
     firedEvents.clear();
-    lastStaccatoIdx = -1;
+    lastMontageIdx = -1;
     t = 0;
     playing = true;
     recording = doRecord;
     lastFrameMs = performance.now();
     recordedChunks = [];
-    statusEl.textContent = doRecord ? 'RECORDING... 0.0 / 19.0s' : 'PREVIEW... 0.0 / 19.0s';
+    statusEl.textContent = doRecord ? 'RECORDING... 0.0 / 21.0s' : 'PREVIEW... 0.0 / 21.0s';
 
     if (doRecord && typeof MediaRecorder !== 'undefined') {
       const stream = compCanvas.captureStream(30);
       if (audioStream) {
         for (const tr of audioStream.getAudioTracks()) stream.addTrack(tr);
       }
-      const candidates = [
-        'video/webm;codecs=vp9,opus',
-        'video/webm;codecs=vp8,opus',
-        'video/webm',
-      ];
+      const candidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
       const mimeType = candidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
       recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       recorder.ondataavailable = (ev) => {
@@ -513,9 +515,9 @@ export function startTrailerMode(
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'gognitog-trailer-9x16.webm';
+        a.download = 'gognitog-trailer-v2-aaa-9x16.webm';
         a.click();
-        statusEl.textContent = `SAVED ${(blob.size / 1024 / 1024).toFixed(2)} MB · gognitog-trailer-9x16.webm`;
+        statusEl.textContent = `SAVED ${(blob.size / 1024 / 1024).toFixed(2)} MB · gognitog-trailer-v2-aaa-9x16.webm`;
       };
       recorder.start(200);
     }
@@ -546,260 +548,500 @@ export function startTrailerMode(
     ctx.fillText(text, x, y, maxWidth);
   };
 
-  const drawStamp = (text: string, y: number, angle = -0.14, color = '#ff2b2b') => {
+  const drawStamp = (text: string, y: number, angle = -0.12, color = '#ff2b2b') => {
     ctx.save();
     ctx.translate(TW / 2, y);
     ctx.rotate(angle);
-    ctx.fillStyle = 'rgba(24, 4, 4, 0.72)';
+    ctx.fillStyle = 'rgba(20, 4, 4, 0.78)';
     ctx.strokeStyle = color;
     ctx.lineWidth = 14;
-    ctx.fillRect(-430, -96, 860, 192);
-    ctx.strokeRect(-430, -96, 860, 192);
+    ctx.fillRect(-455, -88, 910, 176);
+    ctx.strokeRect(-455, -88, 910, 176);
     ctx.lineWidth = 4;
-    ctx.strokeRect(-410, -76, 820, 152);
-    drawTextShadow(text, 0, 0, '900 62px Georgia, serif', color, '#000', 6);
+    ctx.strokeRect(-435, -68, 870, 136);
+    drawTextShadow(text, 0, 0, '900 54px Georgia, serif', color, '#000', 6, 840);
     ctx.restore();
   };
 
-  const drawVignetteAndGrain = (strength = 0.55) => {
-    const g = ctx.createRadialGradient(TW / 2, TH / 2, TH * 0.2, TW / 2, TH / 2, TH * 0.68);
-    g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, `rgba(0,0,0,${strength})`);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, TW, TH);
-
-    // Subtle film grain specks
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    for (let i = 0; i < 65; i++) {
-      ctx.fillRect(Math.random() * TW, Math.random() * TH, 4, 4);
+  const drawSpeedLines = (alpha: number, col = '#ffd98a') => {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.translate(TW / 2, TH / 2);
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = alpha;
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2 + t * 1.4;
+      const r0 = 360 + ((i * 73) % 180);
+      const r1 = 1080;
+      ctx.lineWidth = 2 + (i % 4);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+      ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      ctx.stroke();
     }
+    ctx.restore();
   };
 
+  const montageStages = [
+    { lvl: 0, boss: 'roma', label: '5 БОССОВ · 6 АРЕН', col: '#42b8ff' },
+    { lvl: 1, boss: 'dasha', label: '96 ФОТО-ПОЗ И АНИМАЦИИ', col: '#ff5c8a' },
+    { lvl: 2, boss: 'anekim', label: 'МЕЧ И ПУЛЕМЁТ', col: '#46e09e' },
+    { lvl: 3, boss: 'troakar', label: '3D ПРЯЖА И ФАМИЛЬЯРЫ', col: '#c98aff' },
+    { lvl: 4, boss: 'gognitog', label: 'ПРЕРЫВАЙ ХИЛКИ БОССА', col: '#6eff9c' },
+    { lvl: 5, boss: 'gognitog', label: 'ДОСТУП ЗАКРЫТ', col: '#ff3b2f' },
+  ];
+
   const renderFrame = (dt: number) => {
-    if (playing) {
+    if (playing && !manualStepping) {
       t += dt;
       statusEl.textContent = `${recording ? 'RECORDING' : 'PREVIEW'}... ${Math.min(DURATION, t).toFixed(1)} / ${DURATION.toFixed(1)}s`;
       if (t >= DURATION) {
         t = DURATION;
         playing = false;
         audio.stopAll();
-        if (recording && recorder && recorder.state !== 'inactive') {
-          recorder.stop();
-        } else {
-          statusEl.textContent = 'PREVIEW DONE · 19.0s';
-        }
+        if (recording && recorder && recorder.state !== 'inactive') recorder.stop();
+        else statusEl.textContent = 'PREVIEW DONE · 21.0s';
         recording = false;
       }
     }
 
     flashAlpha = Math.max(0, flashAlpha - dt * 5.2);
-    shakeMag = Math.max(0, shakeMag - dt * 90);
+    shakeMag = Math.max(0, shakeMag - dt * 88);
     currentScenery?.update(dt);
     effects.update(dt);
 
-    // Update 3D scene & camera per storyboard timeline
-    let topHeader = '';
+    let topBadge = '';
+    let mainTitle = '';
+    let subTitle = '';
     let quoteText = '';
     let calloutText = '';
     let calloutColor = '#ff3b2f';
+    let stampText = '';
+    let stampY = TH * 0.48;
     let invert = false;
     let blackScene = false;
     let chromaPx = 0;
     let glitchSlices = 0;
-    let stampText = '';
-    let stampY = TH * 0.5;
+    let speedLineAlpha = 0;
+    let cinemaBar = 96;
 
-    if (t < 2.5) {
-      blackScene = true;
-      fireOnce('riser', () => audio.sfxRiser());
-    } else if (t < 4.2) {
-      loadStage('atrium', 5, null);
-      fireOnce('atrium_w', () => {
-        audio.sfxWhoosh();
-        triggerCut('#ffd98a', 18);
-      });
-      const u = (t - 2.5) / 1.7;
-      camera.position.set(Math.sin(u * 1.4) * 3.5, 2.2 + u * 10.5, -15.5 + u * 6.5);
-      camera.setTarget(new Vector3(0, 4.2 + u * 2.5, 11));
-      camera.rotation.z = (u - 0.5) * 0.2;
-      camera.fov = 1.05 - u * 0.14;
-      if (t >= 3.9) {
-        fireOnce('pre_drop_flash', () => triggerCut('#ffffff', 28));
-        quoteText = 'ПРОРВИТЕСЬ СИЛОЙ.';
+    // =========================================================================
+    // ACT 0: COLD OPEN — HERO DEPTH-WALK & ANIME SWORD SLASH (0.0 – 1.8s)
+    // =========================================================================
+    if (t < 1.8) {
+      loadStage('cold_open', 5, null);
+      const u = t / 1.8;
+      heroRig.setVisible(true);
+      heroRig.setBodyStyle(PLAYER_KNIGHT_STYLE);
+      heroRig.setPosition(0, 2.2 - u * 4.8, 0);
+      heroRig.setFacing(0, -1); // Walks straight toward camera (4-frame front depth-walk!)
+      if (t >= 1.15) {
+        heroRig.setPose('attack');
+        heroRig.atlas.strike(2);
+        fireOnce('cold_slash', () => {
+          audio.sfxWhoosh();
+          audio.sfxSlam();
+          triggerCut('#ffe49a', 34);
+          effects.spawnSlash(new Vector3(0, 0, -1.2), 0.15, -1, 4.2, new Color3(1.0, 0.72, 0.25));
+          effects.spawnImpactFlare(0, 1.4, -2.5, new Color3(1.0, 0.88, 0.45), 3.8, 0.32);
+          effects.spawnBurst(new Vector3(0, 1.3, -2.2), new Color4(1, 0.9, 0.45, 1), new Color4(1, 0.3, 0.1, 0.9), 28, 9, 0.5, 0.45);
+        });
+        speedLineAlpha = 0.28;
+        chromaPx = 8;
       } else {
-        quoteText = 'ВАС В СПИСКЕ НЕТ.';
+        heroRig.setPose('walk');
       }
-    } else if (t < 5.8) {
-      loadStage('roma', 0, bossIdxById('roma'));
-      fireOnce('roma_cut', () => {
+      heroRig.updateAnimation(dt, 1.0, 0);
+      camera.position.set(Math.sin(u * 1.6) * 1.8, 3.0 - u * 0.5, -8.5 + u * 2.2);
+      camera.setTarget(new Vector3(0, 2.0, -0.5));
+      camera.rotation.z = (u - 0.5) * 0.08;
+      camera.fov = 0.9;
+      topBadge = 'GOGNITOG HOUSE · NET NALA 2027';
+      quoteText = t >= 1.15 ? 'ПРОРВИТЕСЬ СИЛОЙ.' : 'ВАС В СПИСКЕ НЕТ.';
+
+    // =========================================================================
+    // ACT 1: HERO VS ROMA STANDOFF + TITLE SLAM (1.8 – 3.4s)
+    // =========================================================================
+    } else if (t < 3.4) {
+      loadStage('standoff', 0, bossIdxById('roma'));
+      fireOnce('standoff_cut', () => {
         audio.sfxSubDrop();
-        audio.sfxWhoosh();
-        triggerCut('#ffffff', 42);
+        triggerCut('#ffffff', 24);
       });
-      const u = (t - 4.2) / 1.6;
-      camera.position.set(Math.sin(u * 2.4) * 2.4, 3.3, -11.8 + u * 4.8);
-      camera.setTarget(new Vector3(0, 3.4, 0));
+      const u = (t - 1.8) / 1.6;
+      heroRig.setVisible(true);
+      heroRig.setBodyStyle(PLAYER_KNIGHT_STYLE);
+      heroRig.setPosition(-1.2, -5.0 + u * 2.4, 0);
+      heroRig.setFacing(0.1, 1); // Rear 4-frame depth-walk into the fight!
+      heroRig.setPose('walk');
+      heroRig.updateAnimation(dt, 0.95, 0);
+
+      bossRig.setPosition(0.4, 3.2, 0);
+      bossRig.setFacing(0, -1);
+      bossRig.setPose('cast');
+      bossRig.setExpression('evilGrin');
+      bossRig.updateAnimation(dt, 0.3, 0, true);
+
+      sigilPlane.setEnabled(true);
+      sigilPlane.position.set(0.4, 0.09, 3.2);
+      sigilPlane.rotation.y = t * 1.8;
+      sigilMat.emissiveColor = new Color3(0.28, 0.86, 1.0);
+
+      camera.position.set(-2.4 + u * 1.6, 3.8 + u * 1.2, -10.4 + u * 2.2);
+      camera.setTarget(new Vector3(0, 2.4, 1.8));
       camera.rotation.z = 0;
       camera.fov = 0.92;
-      if (t >= 5.2) {
-        danteMesh.setEnabled(true);
-        const du = Math.min(1, (t - 5.2) / 0.5);
-        danteMesh.position.set(5.2 - du * 3.1, 2.8 + Math.sin(du * Math.PI) * 2.2, -0.8);
-      }
-      if (t >= 5.3) {
-        fireOnce('dante_pop', () => triggerCut('#ff3b2f', 36));
+      mainTitle = 'GOGNITOG';
+      subTitle = 'THE LAST OLIVIER';
+
+    // =========================================================================
+    // ACT 2A: ROMA & DANTE RAGNAROK SEISMIC SLAM (3.4 – 4.7s)
+    // =========================================================================
+    } else if (t < 4.7) {
+      loadStage('roma_act', 0, bossIdxById('roma'));
+      fireOnce('roma_cut', () => {
+        audio.sfxWhoosh();
+        triggerCut('#42b8ff', 30);
+      });
+      const u = (t - 3.4) / 1.3;
+      heroRig.setVisible(true);
+      heroRig.setPosition(-2.6 - u * 2.2, -3.2, 0);
+      heroRig.setFacing(-1, 0);
+      heroRig.setPose('dash');
+      heroRig.updateAnimation(dt, 1.2, -8);
+
+      bossRig.setPosition(0.6, 1.8, 0);
+      bossRig.setFacing(-0.2, -1);
+      bossRig.setPose('attack');
+      bossRig.setExpression('roar');
+      bossRig.updateAnimation(dt, 0.6, 0, true);
+
+      danteMesh.setEnabled(true);
+      const du = Math.min(1, u * 1.55);
+      danteMesh.position.set(2.4 - du * 2.4, 5.2 * Math.sin(du * Math.PI) + 2.6, -0.4);
+      if (u >= 0.58) {
+        fireOnce('dante_slam', () => {
+          audio.sfxSlam();
+          triggerCut('#5cf2ff', 42);
+          effects.spawnGroundShockwave(0, -0.4, new Color3(0.28, 0.94, 1.0), 10.5, 0.65, true);
+          effects.spawnImpactFlare(0, 1.4, -0.4, new Color3(0.6, 1.0, 1.0), 5.2, 0.3);
+        });
         calloutText = 'DANTE: RAGNAROK';
-        calloutColor = '#ff3b2f';
+        calloutColor = '#4de2ff';
+        speedLineAlpha = 0.25;
       }
-      rig.updateAnimation(dt, 0.8, Math.sin(t * 9) * 4, true);
-      topHeader = 'РОМА · СОБСТВЕННИК ПОМЕЩЕНИЯ';
+      camera.position.set(Math.sin(u * 2.2) * 2.5, 3.6, -10.8 + u * 3.0);
+      camera.setTarget(new Vector3(0, 2.7, 0));
+      camera.rotation.z = -0.06;
+      topBadge = 'РОМА · СОБСТВЕННИК ПОМЕЩЕНИЯ';
       quoteText = '«РАЗУЙТЕСЬ. ТАПОК НЕТ.»';
-    } else if (t < 7.4) {
-      loadStage('dasha', 1, bossIdxById('dasha'));
+
+    // =========================================================================
+    // ACT 2B: DASHA & 3D KINETIC YARN BALL CLASH (4.7 – 6.0s)
+    // =========================================================================
+    } else if (t < 6.0) {
+      loadStage('dasha_act', 1, bossIdxById('dasha'));
       fireOnce('dasha_cut', () => {
         audio.sfxWhoosh();
-        triggerCut('#ff5fa2', 30);
+        triggerCut('#ff5c8a', 28);
       });
-      const u = (t - 5.8) / 1.6;
-      camera.position.set(-5.8 + u * 11.6, 3.4, -9.8);
-      camera.setTarget(new Vector3(0, 3.1, 0));
-      camera.rotation.z = 0;
-      camera.fov = 0.9;
-      yarnMesh.setEnabled(true);
-      yarnMesh.position.set(-3.2 + u * 6.4, 2.4, -2.5);
-      yarnMesh.rotation.set(t * 3.5, t * 4.2, t * 2.8);
+      const u = (t - 4.7) / 1.3;
+      heroRig.setVisible(true);
+      heroRig.setPosition(-2.2 + u * 1.4, -3.4, 0);
+      heroRig.setFacing(1, 0.4);
+      heroRig.setPose(u > 0.45 ? 'attack' : 'walk');
+      heroRig.updateAnimation(dt, 1.0, 5);
+
+      bossRig.setPosition(1.8, 2.2, 0);
+      bossRig.setFacing(-0.3, -1);
+      bossRig.setPose('cast');
+      bossRig.setExpression('evilGrin');
+      bossRig.updateAnimation(dt, 0.8, 4, true);
+
+      yarnRoot.setEnabled(true);
+      yarnRoot.position.set(-4.2 + u * 8.4, 2.45, -1.6);
+      yarnRoot.rotation.set(t * 3.2, t * 2.4, -t * 3.8);
+      yarnRings[0].rotation.y = t * 4.5;
+      yarnRings[1].rotation.x = -t * 5.2;
       nyusyaMesh.setEnabled(true);
-      nyusyaMesh.position.set(3.2 - u * 5.2, 1.6 + Math.abs(Math.sin(u * Math.PI * 4)) * 2.2, -1.6);
-      rig.updateAnimation(dt, 0.9, 5, true);
-      topHeader = 'ДАША · ОТДЕЛ ТРИКОТАЖА';
-      quoteText = '«СТОЙТЕ СМИРНО. СЕЙЧАС ПОДОШЬЁМ.»';
-      if (t >= 6.6) {
-        fireOnce('nyusya_flash', () => triggerCut('#ff82c4', 24));
-        calloutText = 'НЮСЯ · НЕ ГЛАДИТЬ';
-        calloutColor = '#ff82c4';
+      nyusyaMesh.position.set(3.8 - u * 6.8, 1.8 + Math.abs(Math.sin(u * Math.PI * 3)) * 2.4, -2.8);
+
+      if (u >= 0.48) {
+        fireOnce('yarn_clash', () => {
+          audio.sfxSlam();
+          triggerCut('#ff82c4', 32);
+          effects.spawnSlash(new Vector3(-1.0, 0, -2.6), 0.8, 0.5, 4.0, new Color3(1.0, 0.35, 0.68));
+          effects.spawnImpactFlare(0.2, 2.0, -1.8, new Color3(1.0, 0.78, 0.32), 4.4, 0.3);
+        });
+        calloutText = 'КИНЕТИЧЕСКАЯ ПРЯЖА · НЮСЯ';
+        calloutColor = '#ff7ab8';
       }
-    } else if (t < 9.2) {
-      loadStage('anekim', 2, bossIdxById('anekim'));
+      camera.position.set(-4.8 + u * 9.6, 3.8, -9.8);
+      camera.setTarget(new Vector3(0, 2.6, -0.4));
+      camera.rotation.z = 0.05;
+      topBadge = 'ДАША · ОТДЕЛ ТРИКОТАЖА';
+      quoteText = '«СТОЙТЕ СМИРНО. СЕЙЧАС ПОДОШЬЁМ.»';
+
+    // =========================================================================
+    // ACT 3A: ANEKIM GUNPLAY TRACERS + RED STAMP SLAM (6.0 – 7.6s)
+    // =========================================================================
+    } else if (t < 7.6) {
+      loadStage('anekim_act', 2, bossIdxById('anekim'));
       fireOnce('anekim_cut', () => {
         audio.sfxWhoosh();
         triggerCut('#46e09e', 30);
       });
-      const u = (t - 7.4) / 1.8;
-      camera.position.set(Math.sin(u * 2) * 2.6, 3.2, -10.5 + u * 3.2);
-      camera.setTarget(new Vector3(0, 3.3, 0));
-      camera.rotation.z = 0.22; // Dutch angle
-      camera.fov = 0.92;
+      const u = (t - 6.0) / 1.6;
+      heroRig.setVisible(true);
+      heroRig.setBodyStyle(PLAYER_GUNNER_STYLE);
+      heroRig.setPosition(-2.6, -4.6, 0);
+      heroRig.setFacing(0.5, 1);
+      heroRig.setPose('fire');
+      heroRig.updateAnimation(dt, 0.2, 0);
+
+      bossRig.setPosition(0.6, 1.4, 0);
+      bossRig.setFacing(-0.3, -1);
+      bossRig.setPose('dash');
+      bossRig.setExpression('smug');
+      bossRig.updateAnimation(dt, 1.1, 6, true);
+
+      // Glowing machine gun tracers flying into Anekim
+      for (let i = 0; i < tracers.length; i++) {
+        const tr = tracers[i];
+        tr.setEnabled(true);
+        const p = (u * 3.2 + i * 0.25) % 1;
+        tr.position.set(-2.2 + p * 2.8, 1.5 + (i % 2) * 0.35, -3.8 + p * 5.2);
+        tr.rotation.y = Math.atan2(2.8, 5.2) - Math.PI / 2;
+      }
+
       cupMesh.setEnabled(true);
-      cupMesh.position.set(-2.9 + u * 2.2, 3.4 + Math.sin(u * 9) * 0.4, -2.6);
-      cupMesh.rotation.z = t * 1.4;
+      cupMesh.position.set(-2.4 + u * 2.0, 3.6 + Math.sin(u * 10) * 0.3, -1.2);
+      cupMesh.rotation.z = t * 1.6;
       brushMesh.setEnabled(true);
-      brushMesh.position.set(2.9 - u * 1.8, 3.1, -2.4);
-      brushMesh.rotation.z = -t * 1.2;
-      orbMesh.setEnabled(true);
-      orbMesh.position.set(Math.cos(t * 5) * 2.6, 2.2, -3.2);
-      rig.updateAnimation(dt, 0.9, 4, true);
-      topHeader = 'АНЕКИМ · SPECIAL GUEST';
+      brushMesh.position.set(2.9 - u * 1.6, 3.2, -1.4);
+      brushMesh.rotation.z = -t * 1.4;
+      orbPropMesh.setEnabled(true);
+      orbPropMesh.position.set(Math.cos(t * 6) * 2.6, 2.3, -2.2);
+
+      camera.position.set(Math.sin(u * 2.2) * 2.4, 3.5, -10.2 + u * 2.6);
+      camera.setTarget(new Vector3(0, 2.7, 0));
+      camera.rotation.z = 0.16; // Stylish Dutch angle
+      topBadge = 'АНЕКИМ · SPECIAL GUEST';
       quoteText = '«МАГИЯ НЕ ПОДТВЕРЖДЕНА. ИДИТЕ НАХУЙ.»';
-      if (t >= 8.5) {
-        fireOnce('stamp_slam', () => {
-          audio.sfxStampSlam();
-          triggerCut('#ff2b2b', 46);
+
+      if (t >= 6.95) {
+        fireOnce('anekim_stamp', () => {
+          audio.sfxSlam();
+          triggerCut('#ff2b2b', 44);
         });
         stampText = 'ОТКАЗАНО: НЕТ АТТЕСТАЦИИ';
-        stampY = TH * 0.46;
+        stampY = TH * 0.44;
       }
-    } else if (t < 11.0) {
-      loadStage('troakar', 3, bossIdxById('troakar'));
+
+    // =========================================================================
+    // ACT 3B: TROAKAR DIVINE 26 ORBS + GIANT 1C SLAM (7.6 – 9.2s)
+    // =========================================================================
+    } else if (t < 9.2) {
+      loadStage('troakar_act', 3, bossIdxById('troakar'));
       fireOnce('troakar_cut', () => {
         audio.sfxWhoosh();
         triggerCut('#c98aff', 34);
       });
-      const u = (t - 9.2) / 1.8;
-      const a = u * 1.8;
-      camera.position.set(Math.sin(a) * (6.2 + u * 4), 3.1 + u * 1.5, -Math.cos(a) * (6.8 + u * 4));
-      camera.setTarget(new Vector3(0, 3.2, 0));
-      camera.rotation.z = 0;
-      camera.fov = 0.96 + u * 0.16;
+      const u = (t - 7.6) / 1.6;
+      heroRig.setVisible(false);
+      bossRig.setPosition(0, 1.0, 0);
+      bossRig.setFacing(0, -1);
+      bossRig.setPose('cast');
+      bossRig.setExpression('roar');
+      bossRig.updateAnimation(dt, 0.9, Math.sin(t * 11) * 4, true);
+
+      // Animated 8-frame Divine 26 plasma orbs spiraling around Troakar!
+      stepUvFrame(orbTex, Math.floor(t * 16), 4, 2);
+      for (let i = 0; i < orbs26.length; i++) {
+        const o = orbs26[i];
+        o.setEnabled(true);
+        const a = (i / orbs26.length) * Math.PI * 2 + t * 2.8;
+        const rad = 3.2 + Math.sin(t * 4 + i) * 0.4;
+        o.position.set(Math.cos(a) * rad, 2.2 + Math.sin(a * 2) * 0.7, 1.0 + Math.sin(a) * rad);
+      }
+      // Sweeping spectral crescent wave past camera
+      crescPlane.setEnabled(true);
+      crescPlane.position.set(0, 1.4, 0.5 - u * 9.5);
+      crescPlane.scaling.set(1 + u * 0.5, 1 + u * 0.5, 1);
+
       mascotMesh.setEnabled(true);
-      mascotMesh.position.set(3.2 * Math.sin(u * 2.5 + 0.5), 3.6 + Math.abs(Math.sin(u * Math.PI * 3)) * 1.6, 1.5);
-      rig.updateAnimation(dt, 1.0, Math.sin(t * 12) * 5, true);
-      chromaPx = 6;
-      topHeader = 'TROAKAR · DIVINE 26';
-      quoteText = '«БАЗА ДАННЫХ ПОВРЕЖДЕНА. ВАМ ПИЗДЕЦ.»';
-      if (t >= 10.0) {
+      const mu = Math.min(1, u * 1.4);
+      mascotMesh.position.set(2.8, 3.4 + Math.abs(Math.sin(mu * Math.PI)) * 2.6, 1.8);
+      if (u >= 0.55) {
+        fireOnce('1c_slam', () => {
+          audio.sfxSlam();
+          triggerCut('#ffe052', 40);
+          effects.spawnGroundShockwave(2.2, 1.2, new Color3(1.0, 0.76, 0.2), 9.6, 0.65, true);
+        });
         calloutText = '1С: ОШИБКА ПРОВЕДЕНИЯ ДОКУМЕНТА';
         calloutColor = '#ffe052';
       }
-    } else if (t < 13.5) {
-      loadStage('gognitog', 5, bossIdxById('gognitog'));
-      if (t >= 11.2) {
-        fireOnce('gog_drop', () => {
-          audio.sfxSubDrop();
-          audio.sfxGlassHit();
-          triggerCut('#ffd98a', 55);
-          effects.spawnBurst(
-            new Vector3(0, 3.5, -2),
-            new Color4(1, 0.9, 0.4, 1),
-            new Color4(1, 0.25, 0.1, 0.9),
-            36,
-            10,
-            0.7,
-            0.7,
-          );
-        });
-      }
-      const zoom = t < 11.2 ? 0.02 : Math.pow((t - 11.2) / 2.3, 1.25);
-      camera.position.set(0, 3.8 + zoom * 0.5, -13.5 + zoom * 9.8);
-      camera.setTarget(new Vector3(0, 3.7, 0));
+      const ang = u * 1.5;
+      camera.position.set(Math.sin(ang) * 7.8, 3.5 + u * 1.4, -Math.cos(ang) * 8.6);
+      camera.setTarget(new Vector3(0.4, 2.8, 1.0));
       camera.rotation.z = 0;
-      camera.fov = 0.98 - zoom * 0.2;
-      rig.updateAnimation(dt, 0.4, 0, true);
-      chromaPx = t >= 11.2 ? 10 + zoom * 10 : 3;
-      glitchSlices = t >= 11.2 ? 4 : 0;
-      topHeader = 'ГОГНИТОГ · АДМИНИСТРАЦИЯ';
-      quoteText = t >= 11.9 ? '«ЕЁ ВСЁ РАВНО НЕТ.»' : '«ОСТАВЬТЕ НАЛИЧНОСТЬ.»';
-    } else if (t < 15.8) {
-      const idx = Math.floor((t - 13.5) / 0.25);
-      const st = stages[idx % stages.length];
-      if (idx !== lastStaccatoIdx) {
-        lastStaccatoIdx = idx;
-        loadStage(`st_${idx}`, st.levelIdx, st.bossIdx);
-        audio.sfxGlitch();
-        triggerCut(idx % 2 === 0 ? '#ff2424' : '#ffffff', 38);
+      chromaPx = 7;
+      topBadge = 'TROAKAR · DIVINE 26';
+      quoteText = '«БАЗА ДАННЫХ ПОВРЕЖДЕНА. ВАМ ПИЗДЕЦ.»';
+
+    // =========================================================================
+    // ACT 4: NEW GAMEPLAY HIGHLIGHT — INTERRUPTIBLE BOSS HEAL BREAK! (9.2 – 11.4s)
+    // =========================================================================
+    } else if (t < 11.4) {
+      loadStage('heal_break', 4, bossIdxById('gognitog'), false);
+      fireOnce('heal_cut', () => {
+        audio.sfxWhoosh();
+        triggerCut('#52ff9b', 24);
+      });
+      const u = (t - 9.2) / 2.2;
+      const broken = t >= 10.35;
+
+      bossRig.setPosition(0, 1.2, 0);
+      bossRig.setFacing(0, -1);
+      bossRig.setPose(broken ? 'hurt' : 'cast');
+      bossRig.setExpression(broken ? 'shocked' : 'smug');
+      bossRig.updateAnimation(dt, 0.2, 0, true);
+
+      healPlane.setEnabled(!broken);
+      healPlane.position.set(0, 0.14, 1.2);
+      healPlane.rotation.y = t * 2.2;
+      const hpPulse = 0.94 + Math.sin(t * 16) * 0.1;
+      healPlane.scaling.set(hpPulse, hpPulse, 1);
+
+      heroRig.setVisible(true);
+      heroRig.setBodyStyle(PLAYER_KNIGHT_STYLE);
+      const dashP = Math.min(1, u * 1.85);
+      heroRig.setPosition(-3.8 + dashP * 3.4, -4.4 + dashP * 4.2, 0);
+      heroRig.setFacing(0.6, 1);
+      heroRig.setPose(broken ? 'attack' : 'dash');
+      heroRig.atlas.strike(2);
+      heroRig.updateAnimation(dt, 1.2, 7);
+
+      if (broken) {
+        fireOnce('heal_shatter', () => {
+          audio.sfxSlam();
+          audio.sfxSubDrop();
+          triggerCut('#fff1b0', 48);
+          effects.spawnSlash(new Vector3(-0.4, 0, -0.4), 0.2, 1, 4.4, new Color3(1.0, 0.85, 0.35));
+          effects.spawnImpactFlare(0, 2.2, 1.0, new Color3(1.0, 0.9, 0.35), 5.6, 0.36);
+          effects.spawnGroundShockwave(0, 1.2, new Color3(1.0, 0.65, 0.2), 11.2, 0.66, true);
+        });
+        calloutText = 'ЛЕЧЕНИЕ ПРЕРВАНО! +ОГЛУШЕНИЕ';
+        calloutColor = '#ffe066';
+        speedLineAlpha = 0.34;
+        chromaPx = 10;
+      } else {
+        calloutText = 'ПРЕРВИ ЛЕЧЕНИЕ! (БЕЙ!)';
+        calloutColor = '#5effa2';
       }
-      camera.position.set((Math.random() - 0.5) * 4, 3.1 + (Math.random() - 0.5) * 2, -8.8);
-      camera.setTarget(new Vector3(0, 3.3, 0));
-      camera.rotation.z = (Math.random() - 0.5) * 0.35;
-      rig.updateAnimation(dt, 1.1, 6, true);
-      invert = idx % 3 === 1;
+
+      camera.position.set(-2.2 + u * 4.4, 3.6 - u * 0.6, -9.2 + u * 2.2);
+      camera.setTarget(new Vector3(0, 2.5, 0.8));
+      camera.rotation.z = broken ? -0.08 : 0.04;
+      topBadge = 'ДВОРЕЦ ГОГНИТОГ · КОНТРИГРА';
+
+    // =========================================================================
+    // ACT 5: GOGNITOG ASCENSION — 16 EXPRESSIONS -> FLYING HEAD + 3-LAYER LASER (11.4 – 14.8s)
+    // =========================================================================
+    } else if (t < 14.8) {
+      const ascended = t >= 12.1;
+      loadStage(ascended ? 'gog_p2' : 'gog_p1', 5, bossIdxById('gognitog'), ascended);
+      heroRig.setVisible(false);
+      bossRig.setPosition(0, 0, 0);
+      bossRig.setFacing(0, -1);
+
+      if (!ascended) {
+        const exprs = ['smug', 'evilGrin', 'fierce', 'roar'] as const;
+        bossRig.setExpression(exprs[Math.min(3, Math.floor((t - 11.4) / 0.18))]);
+        bossRig.setPose('cast');
+        bossRig.updateAnimation(dt, 0.2, 0, true);
+        camera.position.set(0, 3.8, -11.5 + (t - 11.4) * 2.0);
+        camera.setTarget(new Vector3(0, 3.8, 0));
+        camera.rotation.z = 0;
+        quoteText = '«ОСТАВЬТЕ НАЛИЧНОСТЬ.»';
+      } else {
+        fireOnce('gog_ascend', () => {
+          audio.sfxSubDrop();
+          audio.sfxSlam();
+          triggerCut('#ffd98a', 56);
+          effects.spawnGroundShockwave(0, 0, new Color3(1.0, 0.65, 0.2), 14.0, 0.72, true);
+          effects.spawnImpactFlare(0, 3.6, -1.2, new Color3(1.0, 0.88, 0.42), 6.2, 0.36);
+        });
+        const z = Math.pow((t - 12.1) / 2.7, 1.15);
+        bossRig.setExpression('roar');
+        bossRig.updateAnimation(dt, 0.5, 0, true);
+
+        // 3-layer animated 8-frame plasma laser firing past camera!
+        beamRoot.setEnabled(true);
+        beamRoot.position.set(0, 0.4, 0);
+        beamRoot.rotation.y = Math.sin((t - 12.1) * 2.4) * 0.26;
+        stepUvFrame(beamTex, Math.floor(t * 24), 2, 4);
+        const mp = 0.92 + Math.sin(t * 36) * 0.22;
+        beamMuzzle.scaling.set(mp, mp, 1);
+        beamMuzzle.rotation.z = t * 5;
+
+        camera.position.set(Math.sin(t * 5) * 0.8, 3.9 + z * 0.4, -12.8 + z * 8.8);
+        camera.setTarget(new Vector3(0, 3.7, 0));
+        camera.rotation.z = Math.sin(t * 3) * 0.06;
+        camera.fov = 0.98 - z * 0.18;
+        chromaPx = 10 + z * 10;
+        glitchSlices = 4;
+        speedLineAlpha = 0.35;
+        quoteText = '«ЕЁ ВСЁ РАВНО НЕТ.»';
+      }
+      topBadge = 'ГОГНИТОГ · АДМИНИСТРАЦИЯ';
+
+    // =========================================================================
+    // ACT 6: HYPER-KINETIC CLIMAX MONTAGE (14.8 – 17.6s, 0.23s beat cuts)
+    // =========================================================================
+    } else if (t < 17.6) {
+      const idx = Math.floor((t - 14.8) / 0.23);
+      const st = montageStages[idx % montageStages.length];
+      if (idx !== lastMontageIdx) {
+        lastMontageIdx = idx;
+        loadStage(`m_${idx}`, st.lvl, bossIdxById(st.boss), st.boss === 'gognitog' && idx % 2 === 1);
+        audio.sfxGlitch();
+        triggerCut(idx % 2 === 0 ? st.col : '#ffffff', 36);
+        effects.spawnImpactFlare(0, 2.6, -1.5, Color3.FromHexString(st.col), 4.6, 0.22);
+      }
+      heroRig.setVisible(idx % 2 === 0);
+      heroRig.setPosition(-1.8, -2.5, 0);
+      heroRig.setPose('attack');
+      heroRig.updateAnimation(dt, 1.1, 6);
+      bossRig.setPose(idx % 2 === 0 ? 'attack' : 'cast');
+      bossRig.updateAnimation(dt, 1.2, 6, true);
+      camera.position.set(Math.sin(idx * 2.1) * 3.2, 3.2 + (idx % 3) * 0.5, -8.4);
+      camera.setTarget(new Vector3(0, 3.0, 0));
+      camera.rotation.z = (idx % 2 === 0 ? 1 : -1) * 0.14;
+      invert = idx % 4 === 2;
       chromaPx = 14;
-      glitchSlices = 8;
-      const stamps = [
-        'КВАРТИРА НА УДЕЛЬНОЙ',
-        'ЧИСТИЛИЩЕ OZON',
-        'ЗАЛ ДЕНДУРА',
-        'ПРОПИСАН',
-        'ОЛИВЬЕ НА БАЛАНСЕ',
-        'ДОСТУП ЗАКРЫТ',
-      ];
-      stampText = stamps[idx % stamps.length];
-      stampY = TH * 0.48;
+      glitchSlices = 7;
+      speedLineAlpha = 0.3;
+      stampText = st.label;
+      stampY = TH * 0.5;
+
+    // =========================================================================
+    // ACT 7: AAA+ ENDCARD & CTA (17.6 – 21.0s)
+    // =========================================================================
     } else {
       blackScene = true;
-      fireOnce('cta_sub', () => audio.sfxSubDrop());
+      cinemaBar = 0;
+      fireOnce('end_sub', () => audio.sfxSubDrop());
     }
 
-    // Render 3D scene offscreen
-    if (!blackScene) {
-      scene.render();
-    }
+    if (!blackScene) scene.render();
 
-    // Draw onto 2D composite canvas (everything recorded into WebM!)
+    // 2D COMPOSITE PASS (recorded straight into video!)
     const sx = shakeMag > 0 ? (Math.random() * 2 - 1) * shakeMag : 0;
     const sy = shakeMag > 0 ? (Math.random() * 2 - 1) * shakeMag : 0;
 
     ctx.save();
-    ctx.fillStyle = '#050404';
+    ctx.fillStyle = '#060404';
     ctx.fillRect(0, 0, TW, TH);
 
     if (!blackScene) {
@@ -807,7 +1049,6 @@ export function startTrailerMode(
       ctx.drawImage(glCanvas, sx, sy, TW, TH);
       ctx.filter = 'none';
 
-      // Chromatic aberration split feel
       if (chromaPx > 0) {
         ctx.globalCompositeOperation = 'screen';
         ctx.globalAlpha = 0.24;
@@ -816,84 +1057,86 @@ export function startTrailerMode(
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
       }
-
-      // Glitch horizontal slice tears
       for (let i = 0; i < glitchSlices; i++) {
-        const gy = Math.random() * TH;
-        const gh = 16 + Math.random() * 68;
-        const gx = (Math.random() * 2 - 1) * 70;
+        const gy = ((i * 271 + Math.floor(t * 1000)) % (TH - 80));
+        const gh = 18 + (i % 4) * 16;
+        const gx = ((i % 2 === 0 ? 1 : -1) * (28 + (i % 3) * 18));
         ctx.drawImage(glCanvas, 0, gy, TW, gh, gx, gy, TW, gh);
+      }
+      drawSpeedLines(speedLineAlpha);
+    } else {
+      // Golden rising embers on obsidian AAA+ endcard
+      const gBg = ctx.createRadialGradient(TW / 2, TH * 0.42, 40, TW / 2, TH * 0.42, 680);
+      gBg.addColorStop(0, 'rgba(213, 152, 64, 0.2)');
+      gBg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = gBg;
+      ctx.fillRect(0, 0, TW, TH);
+      for (const e of embers) {
+        const ey = (e.y - (t - 17.6) * e.vy * 3 + TH * 4) % TH;
+        const ex = e.x + Math.sin(t * 2 + e.r) * 18;
+        ctx.fillStyle = 'rgba(255, 214, 128, 0.65)';
+        ctx.beginPath();
+        ctx.arc(ex, ey, e.r, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
 
-    drawVignetteAndGrain(blackScene ? 0.85 : 0.56);
+    // Vignette
+    const vig = ctx.createRadialGradient(TW / 2, TH / 2, TH * 0.22, TW / 2, TH / 2, TH * 0.7);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, blackScene ? 'rgba(0,0,0,0.82)' : 'rgba(0,0,0,0.56)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, TW, TH);
 
-    // Scene-specific typography
-    if (t < 2.5) {
-      const z = 1 + t * 0.04;
+    // Cinema bars
+    if (cinemaBar > 0) {
+      ctx.fillStyle = '#050404';
+      ctx.fillRect(0, 0, TW, cinemaBar);
+      ctx.fillRect(0, TH - cinemaBar, TW, cinemaBar);
+    }
+
+    // Typography
+    if (blackScene) {
+      const z = 1 + Math.min(0.06, (t - 17.6) * 0.018);
       ctx.save();
-      ctx.translate(TW / 2, TH / 2);
+      ctx.translate(TW / 2, TH * 0.38);
       ctx.scale(z, z);
-      drawTextShadow('GOGNITOG HOUSE', 0, -110, 'bold 88px Georgia, serif', '#f5e4be', '#000', 0);
-      drawTextShadow('NET NALA 2027', 0, -10, 'bold 104px Georgia, serif', '#d5b470', '#000', 0);
-      drawTextShadow(
-        'ПРИГЛАШЕНИЯ БЫЛИ РАЗОСЛАНЫ',
-        0,
-        130,
-        'bold 30px system-ui, sans-serif',
-        '#c8b48e',
-        '#000',
-        0,
-      );
-      drawTextShadow(
-        'ДО ВАШЕГО РОЖДЕНИЯ.',
-        0,
-        175,
-        'bold 30px system-ui, sans-serif',
-        '#c8b48e',
-        '#000',
-        0,
-      );
+      drawTextShadow('GOGNITOG', 0, -44, 'bold 124px Georgia, serif', '#fff5dc', '#000', 8);
+      drawTextShadow('THE LAST OLIVIER', 0, 52, 'bold 58px Georgia, serif', '#d5b470', '#000', 6);
       ctx.restore();
-    } else if (t >= 15.8) {
-      drawTextShadow('GOGNITOG', TW / 2, TH * 0.38, 'bold 116px Georgia, serif', '#fff3d4', '#000', 0);
-      drawTextShadow('THE LAST OLIVIER', TW / 2, TH * 0.45, 'bold 62px Georgia, serif', '#d5b470', '#000', 0);
-      ctx.fillStyle = '#6e1414';
-      ctx.strokeStyle = '#d5b470';
+
+      ctx.fillStyle = 'rgba(110, 20, 20, 0.92)';
+      ctx.strokeStyle = '#e6c373';
       ctx.lineWidth = 4;
-      ctx.fillRect(80, TH * 0.56 - 68, TW - 160, 136);
-      ctx.strokeRect(80, TH * 0.56 - 68, TW - 160, 136);
-      drawTextShadow('ПРОПУСК ВЫДАЁТСЯ ТОЛЬКО', TW / 2, TH * 0.56 - 22, '900 38px system-ui, sans-serif', '#fff5de', '#000', 0);
-      drawTextShadow('ПОСЛЕ ПОЛНОЙ ЗАЧИСТКИ.', TW / 2, TH * 0.56 + 26, '900 38px system-ui, sans-serif', '#fff5de', '#000', 0);
-      drawTextShadow(
-        '31.12.2026 · ИГРАТЬ В БРАУЗЕРЕ',
-        TW / 2,
-        TH * 0.88,
-        'bold 32px monospace',
-        '#c8b082',
-        '#000',
-        0,
-      );
+      ctx.fillRect(76, TH * 0.54 - 84, TW - 152, 168);
+      ctx.strokeRect(76, TH * 0.54 - 84, TW - 152, 168);
+      drawTextShadow('ВЫБЕЙ ИМЕННОЙ ПРОПУСК', TW / 2, TH * 0.54 - 28, '900 42px system-ui, sans-serif', '#fff6df', '#000', 0);
+      drawTextShadow('NET NALA 2027 · ПК И ТЕЛЕФОН', TW / 2, TH * 0.54 + 32, '900 32px system-ui, sans-serif', '#ffd98a', '#000', 0);
+
+      drawTextShadow('31.12.2026 · ИГРАТЬ В БРАУЗЕРЕ', TW / 2, TH * 0.84, 'bold 34px monospace', '#d5b470', '#000', 0);
+      drawTextShadow('ПРИХОДИТЕ, ВСЕХ ЖДЁМ!! (НАДО СОГЛАСОВАТЬ)', TW / 2, TH * 0.89, 'italic 24px Georgia, serif', '#b89f74', '#000', 0);
     } else {
-      if (topHeader) {
-        ctx.fillStyle = 'rgba(10, 8, 6, 0.78)';
-        ctx.fillRect(0, TH * 0.08 - 44, TW, 88);
+      if (topBadge) {
+        ctx.fillStyle = 'rgba(8, 6, 6, 0.8)';
+        ctx.fillRect(0, cinemaBar, TW, 78);
         ctx.fillStyle = '#d5b470';
-        ctx.fillRect(0, TH * 0.08 + 44, TW, 3);
-        drawTextShadow(topHeader, TW / 2, TH * 0.08, '900 38px system-ui, sans-serif', '#f5e4be', '#000', 6);
+        ctx.fillRect(0, cinemaBar + 78, TW, 3);
+        drawTextShadow(topBadge, TW / 2, cinemaBar + 39, '900 34px system-ui, sans-serif', '#f5e4be', '#000', 6);
+      }
+      if (mainTitle) {
+        drawTextShadow(mainTitle, TW / 2, TH * 0.44, 'bold 124px Georgia, serif', '#fff5dc', '#000', 14);
+        if (subTitle) drawTextShadow(subTitle, TW / 2, TH * 0.51, 'bold 54px Georgia, serif', '#d5b470', '#000', 10);
       }
       if (calloutText) {
-        drawTextShadow(calloutText, TW / 2, TH * 0.16, '900 44px Georgia, serif', calloutColor, '#000', 10);
+        drawTextShadow(calloutText, TW / 2, cinemaBar + 132, '900 42px Georgia, serif', calloutColor, '#000', 10, TW - 80);
       }
       if (quoteText) {
-        const qy = t >= 11.0 && t < 13.5 ? TH * 0.5 : TH * 0.82;
-        ctx.fillStyle = 'rgba(10, 8, 6, 0.76)';
-        ctx.fillRect(0, qy - 68, TW, 136);
-        drawTextShadow(quoteText, TW / 2, qy, '900 44px Georgia, serif', '#fff5dc', '#000', 12, TW - 96);
+        const qy = t >= 11.4 && t < 14.8 ? TH * 0.52 : TH - cinemaBar - 118;
+        ctx.fillStyle = 'rgba(8, 6, 6, 0.78)';
+        ctx.fillRect(0, qy - 60, TW, 120);
+        drawTextShadow(quoteText, TW / 2, qy, '900 42px Georgia, serif', '#fff5dc', '#000', 12, TW - 90);
       }
-      if (stampText) {
-        drawStamp(stampText, stampY);
-      }
+      if (stampText) drawStamp(stampText, stampY);
     }
 
     if (flashAlpha > 0.01) {
@@ -906,11 +1149,24 @@ export function startTrailerMode(
     ctx.restore();
   };
 
-  // Expose minimal debug/capture hook for automated inspection
   (window as unknown as Record<string, unknown>).__trailer = {
     preview: () => void startPlayback(false),
     startRecord: () => void startPlayback(true),
+    stepTo: (sec: number, stepDt = 0.05) => {
+      manualStepping = true;
+      playing = false;
+      t = Math.max(0, Math.min(DURATION, sec));
+      renderFrame(stepDt);
+      return t;
+    },
+    resetEvents: () => {
+      firedEvents.clear();
+      lastMontageIdx = -1;
+      flashAlpha = 0;
+      shakeMag = 0;
+    },
     getTime: () => t,
+    getDuration: () => DURATION,
     getStatus: () => statusEl.textContent,
   };
 
@@ -919,7 +1175,7 @@ export function startTrailerMode(
     const now = performance.now();
     const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameMs) / 1000));
     lastFrameMs = now;
-    renderFrame(dt);
+    if (!manualStepping) renderFrame(dt);
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
