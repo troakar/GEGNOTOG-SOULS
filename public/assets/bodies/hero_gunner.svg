@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9ca8b8"/>
+      <stop offset="48%" stop-color="#535d6e"/>
+      <stop offset="100%" stop-color="#272d38"/>
+    </linearGradient>
+    <linearGradient id="steelLight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#cfd8e4"/>
+      <stop offset="100%" stop-color="#647080"/>
+    </linearGradient>
+    <linearGradient id="gunMetal" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#6c737f"/>
+      <stop offset="45%" stop-color="#343942"/>
+      <stop offset="100%" stop-color="#17191e"/>
+    </linearGradient>
+    <linearGradient id="scarf" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d63834"/>
+      <stop offset="100%" stop-color="#6e1418"/>
+    </linearGradient>
+    <linearGradient id="cape" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3a404f"/>
+      <stop offset="100%" stop-color="#171a22"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f2d178"/>
+      <stop offset="100%" stop-color="#8c6323"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Flowing dark cloak -->
+  <path d="M156 182 L332 182 L368 456 Q244 482 114 456 Z" fill="url(#cape)" stroke="#0d0f14" stroke-width="6" stroke-linejoin="round"/>
+  <!-- Flowing crimson scarf tails -->
+  <path d="M184 178 Q116 212 80 276 L116 294 Q146 242 202 198 Z" fill="url(#scarf)" stroke="#2b080a" stroke-width="5" stroke-linejoin="round"/>
+
+  <!-- Legs & armored greaves -->
+  <path d="M182 346 L232 346 L228 468 L170 468 Z" fill="url(#steel)" stroke="#12161e" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M252 346 L302 346 L314 468 L256 468 Z" fill="url(#steel)" stroke="#12161e" stroke-width="5" stroke-linejoin="round"/>
+  <ellipse cx="203" cy="404" rx="22" ry="15" fill="url(#steelLight)" stroke="#12161e" stroke-width="4"/>
+  <ellipse cx="281" cy="404" rx="22" ry="15" fill="url(#steelLight)" stroke="#12161e" stroke-width="4"/>
+  <path d="M164 462 L230 462 L232 492 Q194 498 154 488 Z" fill="#232024" stroke="#0d0b0d" stroke-width="5"/>
+  <path d="M254 462 L320 462 L330 488 Q290 498 252 492 Z" fill="#232024" stroke="#0d0b0d" stroke-width="5"/>
+
+  <!-- Chestplate -->
+  <path d="M164 182 L320 182 L304 316 L180 316 Z" fill="url(#steel)" stroke="#12161e" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M190 196 L294 196 L282 292 L202 292 Z" fill="url(#steelLight)" stroke="#2d3442" stroke-width="4"/>
+  <!-- Cross ammo bandolier -->
+  <line x1="176" y1="202" x2="296" y2="306" stroke="#2c1d10" stroke-width="18"/>
+  <g fill="#f0c858" stroke="#4a310e" stroke-width="1.8">
+    <rect x="184" y="206" width="12" height="16" rx="2" transform="rotate(40 190 214)"/>
+    <rect x="204" y="224" width="12" height="16" rx="2" transform="rotate(40 210 232)"/>
+    <rect x="224" y="242" width="12" height="16" rx="2" transform="rotate(40 230 250)"/>
+    <rect x="244" y="260" width="12" height="16" rx="2" transform="rotate(40 250 268)"/>
+    <rect x="264" y="278" width="12" height="16" rx="2" transform="rotate(40 270 286)"/>
+  </g>
+
+  <!-- Pauldrons -->
+  <path d="M118 222 Q118 162 184 164 L194 214 Q152 226 118 222 Z" fill="url(#steelLight)" stroke="#12161e" stroke-width="5"/>
+  <path d="M366 222 Q366 162 300 164 L290 214 Q332 226 366 222 Z" fill="url(#steelLight)" stroke="#12161e" stroke-width="5"/>
+
+  <!-- Neck & crimson scarf collar -->
+  <rect x="224" y="138" width="52" height="36" rx="10" fill="#2c3240" stroke="#12161e" stroke-width="4"/>
+  <ellipse cx="250" cy="176" rx="64" ry="22" fill="url(#scarf)" stroke="#2b080a" stroke-width="5"/>
+
+  <!-- Brass ammo belt feeding into the minigun -->
+  <path d="M180 318 Q208 378 272 346" fill="none" stroke="#362412" stroke-width="18"/>
+  <path d="M180 318 Q208 378 272 346" fill="none" stroke="#f0c858" stroke-width="11" stroke-dasharray="10 6"/>
+
+  <!-- Heavy Rotary Machine Gun / Minigun -->
+  <g transform="translate(8, 12)">
+    <!-- Ammo drum / box -->
+    <rect x="190" y="302" width="58" height="62" rx="6" fill="#3a4236" stroke="#111510" stroke-width="5"/>
+    <line x1="196" y1="316" x2="242" y2="316" stroke="#7c8772" stroke-width="3"/>
+    <!-- Rear receiver & motor housing -->
+    <rect x="218" y="252" width="112" height="72" rx="10" fill="url(#gunMetal)" stroke="#0d0f14" stroke-width="5"/>
+    <rect x="234" y="266" width="58" height="44" rx="5" fill="#252930" stroke="#0d0f14" stroke-width="3"/>
+    <!-- Top carry handle -->
+    <path d="M236 252 L248 228 L302 228 L312 252" fill="none" stroke="#22262e" stroke-width="10" stroke-linejoin="round"/>
+    <!-- Cooling collar -->
+    <rect x="326" y="258" width="22" height="60" rx="4" fill="#8b95a4" stroke="#12151a" stroke-width="4"/>
+    <!-- 6-barrel rotary cluster -->
+    <rect x="348" y="262" width="132" height="10" rx="3" fill="#4f5662" stroke="#0e1014" stroke-width="3"/>
+    <rect x="348" y="276" width="136" height="11" rx="3" fill="#77808f" stroke="#0e1014" stroke-width="3"/>
+    <rect x="348" y="291" width="136" height="11" rx="3" fill="#636b78" stroke="#0e1014" stroke-width="3"/>
+    <rect x="348" y="305" width="132" height="10" rx="3" fill="#3b414c" stroke="#0e1014" stroke-width="3"/>
+    <!-- Barrel clamps -->
+    <rect x="394" y="257" width="14" height="62" rx="3" fill="url(#gold)" stroke="#2b1b08" stroke-width="3.5"/>
+    <rect x="454" y="257" width="14" height="62" rx="3" fill="url(#gold)" stroke="#2b1b08" stroke-width="3.5"/>
+    <!-- Barrel muzzle glow tip -->
+    <ellipse cx="486" cy="289" rx="8" ry="22" fill="#23262e" stroke="#0a0b0e" stroke-width="3"/>
+    <!-- Left & right gauntlets gripping the gun -->
+    <ellipse cx="268" cy="238" rx="19" ry="15" fill="url(#steelLight)" stroke="#12161e" stroke-width="4"/>
+    <ellipse cx="204" cy="296" rx="19" ry="16" fill="url(#steelLight)" stroke="#12161e" stroke-width="4"/>
+  </g>
+</svg>

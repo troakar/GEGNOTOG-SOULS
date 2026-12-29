@@ -1,0 +1,19 @@
+{
+  "name": "gognitog-the-last-olivier",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "gen:assets": "node scripts/generate-placeholders.mjs"
+  },
+  "dependencies": {
+    "@babylonjs/core": "^7.46.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7"
+  }
+}

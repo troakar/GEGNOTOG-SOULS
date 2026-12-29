@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="fireHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff4b0" stop-opacity="0.95"/>
+      <stop offset="42%" stop-color="#ff8a1f" stop-opacity="0.78"/>
+      <stop offset="72%" stop-color="#c91d16" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#5c0808" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffe896"/>
+      <stop offset="100%" stop-color="#c46a16"/>
+    </linearGradient>
+  </defs>
+
+  <circle cx="256" cy="256" r="244" fill="url(#fireHalo)"/>
+
+  <!-- 12 Solar rays -->
+  <g fill="url(#gold)" stroke="#5c1a08" stroke-width="4" stroke-linejoin="round">
+    <polygon points="256,14 274,108 238,108"/>
+    <polygon points="256,498 274,404 238,404"/>
+    <polygon points="14,256 108,238 108,274"/>
+    <polygon points="498,256 404,238 404,274"/>
+    <polygon points="84,84 166,138 138,166"/>
+    <polygon points="428,428 346,374 374,346"/>
+    <polygon points="428,84 374,166 346,138"/>
+    <polygon points="84,428 138,346 166,374"/>
+    <polygon points="164,34 214,116 184,128"/>
+    <polygon points="348,34 328,128 298,116"/>
+    <polygon points="164,478 184,384 214,396"/>
+    <polygon points="348,478 298,396 328,384"/>
+  </g>
+
+  <!-- Double ornate halo rings -->
+  <circle cx="256" cy="256" r="168" fill="none" stroke="url(#gold)" stroke-width="14"/>
+  <circle cx="256" cy="256" r="142" fill="none" stroke="#ff5e1a" stroke-width="6" stroke-dasharray="18 12"/>
+  <circle cx="256" cy="256" r="120" fill="#2e0706" opacity="0.5"/>
+</svg>

@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="mantle" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#8c161e"/>
+      <stop offset="60%" stop-color="#4e0c14"/>
+      <stop offset="100%" stop-color="#220509"/>
+    </linearGradient>
+    <linearGradient id="darkArmor" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#58505a"/>
+      <stop offset="50%" stop-color="#2c272e"/>
+      <stop offset="100%" stop-color="#141116"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffe28a"/>
+      <stop offset="100%" stop-color="#9e6c1e"/>
+    </linearGradient>
+    <linearGradient id="fur" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f5ecd8"/>
+      <stop offset="100%" stop-color="#b5a68c"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Massive royal boss mantle -->
+  <path d="M126 168 L386 168 L462 478 Q256 508 50 478 Z" fill="url(#mantle)" stroke="#1b0406" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M150 184 L362 184 L416 462 Q256 486 96 462 Z" fill="#6b1118" opacity="0.55"/>
+  <!-- Gold mantle hem -->
+  <path d="M62 454 Q256 484 450 454" fill="none" stroke="url(#gold)" stroke-width="11"/>
+
+  <!-- Giant festive Fork-Halberd -->
+  <g transform="rotate(14 426 260)">
+    <rect x="424" y="88" width="16" height="404" rx="5" fill="#46332a" stroke="#180f0c" stroke-width="4.5"/>
+    <path d="M392 98 L472 98 L472 114 L392 114 Z" fill="url(#gold)" stroke="#2d1d09" stroke-width="4"/>
+    <polygon points="432,10 444,98 420,98" fill="#e6ecf4" stroke="#1b2028" stroke-width="4"/>
+    <polygon points="398,28 412,98 392,98" fill="#c7d1de" stroke="#1b2028" stroke-width="4"/>
+    <polygon points="466,28 472,98 452,98" fill="#c7d1de" stroke="#1b2028" stroke-width="4"/>
+  </g>
+
+  <!-- Armored legs -->
+  <path d="M174 366 L242 366 L236 486 L160 486 Z" fill="url(#darkArmor)" stroke="#0e0b10" stroke-width="6"/>
+  <path d="M270 366 L338 366 L352 486 L276 486 Z" fill="url(#darkArmor)" stroke="#0e0b10" stroke-width="6"/>
+
+  <!-- Towering torso armor -->
+  <path d="M144 176 L368 176 L342 372 L170 372 Z" fill="url(#darkArmor)" stroke="#0e0b10" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M176 196 L336 196 L316 350 L196 350 Z" fill="#3a333c" stroke="url(#gold)" stroke-width="4.5"/>
+
+  <!-- Golden Olivier bowl crest on chest -->
+  <ellipse cx="256" cy="264" rx="52" ry="30" fill="url(#gold)" stroke="#2c1c08" stroke-width="5"/>
+  <ellipse cx="256" cy="252" rx="40" ry="18" fill="#f2ead2" stroke="#5b4f3a" stroke-width="3"/>
+  <circle cx="238" cy="248" r="6" fill="#63b54e"/>
+  <circle cx="268" cy="246" r="6" fill="#63b54e"/>
+  <circle cx="252" cy="254" r="6" fill="#ee862e"/>
+  <circle cx="280" cy="254" r="5" fill="#ee862e"/>
+  <circle cx="228" cy="254" r="5" fill="#d6787e"/>
+
+  <!-- Arms -->
+  <path d="M126 204 L76 336 L118 352 L166 238 Z" fill="url(#darkArmor)" stroke="#0e0b10" stroke-width="6"/>
+  <path d="M386 204 L436 336 L394 352 L346 238 Z" fill="url(#darkArmor)" stroke="#0e0b10" stroke-width="6"/>
+  <ellipse cx="96" cy="348" rx="26" ry="22" fill="url(#gold)" stroke="#2c1c08" stroke-width="4.5"/>
+  <ellipse cx="416" cy="348" rx="26" ry="22" fill="url(#gold)" stroke="#2c1c08" stroke-width="4.5"/>
+
+  <!-- Massive horned pauldrons -->
+  <path d="M74 228 Q78 142 178 156 L192 224 Q126 244 74 228 Z" fill="url(#darkArmor)" stroke="#0e0b10" stroke-width="6"/>
+  <path d="M438 228 Q434 142 334 156 L320 224 Q386 244 438 228 Z" fill="url(#darkArmor)" stroke="#0e0b10" stroke-width="6"/>
+  <path d="M88 188 Q128 148 176 168" fill="none" stroke="url(#gold)" stroke-width="7" stroke-linecap="round"/>
+  <path d="M424 188 Q384 148 336 168" fill="none" stroke="url(#gold)" stroke-width="7" stroke-linecap="round"/>
+
+  <!-- Royal fur collar -->
+  <path d="M128 192 Q158 142 256 150 Q354 142 384 192 Q338 222 256 208 Q174 222 128 192 Z" fill="url(#fur)" stroke="#3e3528" stroke-width="5.5" stroke-linejoin="round"/>
+</svg>

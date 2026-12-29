@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="cloak" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2c4e48"/>
+      <stop offset="55%" stop-color="#1b302f"/>
+      <stop offset="100%" stop-color="#0e1718"/>
+    </linearGradient>
+    <linearGradient id="leather" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4e373a"/>
+      <stop offset="100%" stop-color="#23171a"/>
+    </linearGradient>
+    <linearGradient id="silver" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e4ebf5"/>
+      <stop offset="100%" stop-color="#5d6a7a"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e64e6c"/>
+      <stop offset="100%" stop-color="#7c1934"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Asymmetric assassin mantle -->
+  <path d="M164 174 L348 174 L396 420 L330 456 L296 410 L256 462 L212 406 L168 456 L118 416 Z" fill="url(#cloak)" stroke="#091010" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M188 182 L324 182 L352 404 L256 436 L160 404 Z" fill="#182a29" opacity="0.65"/>
+
+  <!-- Twin curved daggers -->
+  <g transform="rotate(-24 134 316)">
+    <path d="M118 296 Q82 224 108 164 Q134 218 140 296 Z" fill="url(#silver)" stroke="#151b22" stroke-width="4.5" stroke-linejoin="round"/>
+    <rect x="106" y="294" width="46" height="10" rx="4" fill="#c79e54" stroke="#24180a" stroke-width="3.5"/>
+    <rect x="122" y="304" width="14" height="36" rx="3" fill="#3a2224" stroke="#140c0d" stroke-width="3.5"/>
+  </g>
+  <g transform="rotate(24 378 316)">
+    <path d="M372 296 Q378 218 404 164 Q430 224 394 296 Z" fill="url(#silver)" stroke="#151b22" stroke-width="4.5" stroke-linejoin="round"/>
+    <rect x="360" y="294" width="46" height="10" rx="4" fill="#c79e54" stroke="#24180a" stroke-width="3.5"/>
+    <rect x="376" y="304" width="14" height="36" rx="3" fill="#3a2224" stroke="#140c0d" stroke-width="3.5"/>
+  </g>
+
+  <!-- Legs & sleek boots -->
+  <path d="M202 344 L244 344 L236 472 L192 472 Z" fill="#231c22" stroke="#0d0a0c" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M268 344 L310 344 L320 472 L276 472 Z" fill="#231c22" stroke="#0d0a0c" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M186 462 L238 462 L238 492 Q204 498 176 488 Z" fill="#171316" stroke="#090708" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M274 462 L326 462 L336 488 Q308 498 274 492 Z" fill="#171316" stroke="#090708" stroke-width="5" stroke-linejoin="round"/>
+
+  <!-- Arms -->
+  <path d="M168 202 L124 292 L152 308 L194 226 Z" fill="url(#leather)" stroke="#120c0e" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M344 202 L388 292 L360 308 L318 226 Z" fill="url(#leather)" stroke="#120c0e" stroke-width="5" stroke-linejoin="round"/>
+  <ellipse cx="136" cy="304" rx="16" ry="14" fill="#2f2225" stroke="#120c0e" stroke-width="4"/>
+  <ellipse cx="376" cy="304" rx="16" ry="14" fill="#2f2225" stroke="#120c0e" stroke-width="4"/>
+
+  <!-- Leather cuirass & sash -->
+  <path d="M188 184 L324 184 L306 314 L206 314 Z" fill="url(#leather)" stroke="#120c0e" stroke-width="6" stroke-linejoin="round"/>
+  <!-- Cross straps -->
+  <line x1="196" y1="192" x2="306" y2="304" stroke="#c79e54" stroke-width="8"/>
+  <line x1="316" y1="192" x2="206" y2="304" stroke="#c79e54" stroke-width="8"/>
+  <!-- Crimson waist sash -->
+  <path d="M196 294 L316 294 L322 330 L190 330 Z" fill="url(#accent)" stroke="#2b0912" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M262 326 L296 326 L312 406 L278 394 Z" fill="url(#accent)" stroke="#2b0912" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="256" cy="312" r="14" fill="#e6c373" stroke="#2d1d0a" stroke-width="4"/>
+
+  <!-- Shoulder mantle & scarf -->
+  <path d="M148 206 Q196 154 256 168 Q316 154 364 206 L338 232 Q256 200 174 232 Z" fill="#2d554e" stroke="#0b1514" stroke-width="5" stroke-linejoin="round"/>
+  <rect x="232" y="138" width="48" height="34" rx="10" fill="#24191c" stroke="#120c0e" stroke-width="4"/>
+  <ellipse cx="256" cy="176" rx="58" ry="20" fill="url(#accent)" stroke="#2b0912" stroke-width="5"/>
+</svg>

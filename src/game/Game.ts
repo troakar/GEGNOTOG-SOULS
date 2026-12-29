@@ -1,0 +1,446 @@
+import { Engine, Scene } from '@babylonjs/core';
+import { BOSS_ROSTER, type BossDefinition } from '../config/bosses';
+import { BOSS_CONFIG, PLAYER_CONFIG } from '../config/entities';
+import { initialQuality } from '../config/retro';
+import { LEVELS, seeded } from '../config/levels';
+import { Arena } from './Arena';
+import { AudioManager } from './AudioManager';
+import { Boss } from './Boss';
+import { Effects } from './Effects';
+import { Input } from './Input';
+import {
+  MERCY_OPTIONS,
+  PROGRESSION_ORDER,
+  STAGE_INTROS,
+  pickMuseumDeath,
+  type MercyKind,
+} from './MuseumPass';
+import { Player } from './Player';
+import { PS1Renderer } from './PS1Renderer';
+import { UI } from './UI';
+import type { GamePhase } from './types';
+
+export class Game {
+  private readonly engine: Engine;
+  private readonly scene: Scene;
+  private readonly arena: Arena;
+  private readonly effects: Effects;
+  private readonly audio: AudioManager;
+  private readonly ps1: PS1Renderer;
+  private readonly input: Input;
+  private readonly player: Player;
+  private readonly boss: Boss;
+  private readonly ui: UI;
+
+  private phase: GamePhase = 'title';
+  private levelIndex = 0;
+  private arenaIndex = 0;
+  private lastArena = -1;
+  private seed = Number(new URLSearchParams(location.search).get('seed') ?? Date.now()) >>> 0;
+  private quality = initialQuality();
+  private introEnd = 0;
+  private finalPreambleEnd = 0;
+  private introTitle = '';
+  private introBody = '';
+  private selectedBoss: BossDefinition = BOSS_ROSTER[0];
+  private hitstopTimer = 0;
+
+  private playerName = 'БЕЗЫМЯННЫЙ';
+  private visitorNo = 482;
+  private runElapsedSec = 0;
+  private totalDeaths = 0;
+  private attempts = 1;
+  private consecutiveDeaths = 0;
+  private activeMercy: MercyKind | null = null;
+  private mercyStamps: string[] = [];
+  private deathHeadline = 'ВЫ НЕ ПРОШЛИ ФЕЙСКОНТРОЛЬ';
+  private deathPlacard = 'Посетитель №482, холст, турбослизь, 2026';
+  private glamourTimer = 0;
+  private unlockedCount = 1;
+  private allUnlockedOverride = false;
+  private manualLevelChosen = false;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    hudRoot: HTMLElement,
+    controlsRoot: HTMLElement,
+    overlayRoot: HTMLElement,
+  ) {
+    this.engine = new Engine(canvas, false, {
+      preserveDrawingBuffer: false,
+      stencil: false,
+      antialias: false,
+    });
+
+    this.scene = new Scene(this.engine);
+    this.audio = new AudioManager();
+    this.arena = new Arena(this.scene);
+    this.effects = new Effects(this.scene);
+    this.player = new Player(this.scene, this.effects, this.audio);
+    this.boss = new Boss(this.scene, this.effects, this.audio);
+    this.boss.onGlamourHit = () => {
+      this.glamourTimer = 3.2;
+    };
+    this.ps1 = new PS1Renderer(
+      this.engine,
+      this.arena.camera,
+      canvas,
+      this.arena.getRetroMaterials(),
+    );
+
+    this.ps1.onSlow = () => this.setQuality(Math.max(0,this.quality-1),false);
+    this.input = new Input(canvas, controlsRoot, () => {
+      this.audio.unlock();
+      if (this.phase === 'title' && !this.audio.hasMusic()) {
+        this.audio.playMusic('title');
+      }
+    });
+
+    this.seed=(this.seed+1)>>>0;
+    try {
+      const saved = localStorage.getItem('gognitog_player_name');
+      if (saved && saved.trim()) this.playerName = saved.trim().slice(0, 22);
+      const unl = Number(localStorage.getItem('gognitog_unlocked_count'));
+      if (Number.isFinite(unl) && unl >= 1) this.unlockedCount = Math.min(5, Math.floor(unl));
+      this.allUnlockedOverride = localStorage.getItem('gognitog_unlock_all') === '1';
+    } catch { /* ignore */ }
+    this.visitorNo = 100 + (this.seed % 899);
+    this.deathPlacard = `Посетитель №${this.visitorNo}, холст, турбослизь, 2026`;
+
+    this.ui = new UI(hudRoot, overlayRoot, {
+      onStart: () => {
+        this.audio.unlock();
+        this.audio.play('uiSelect');
+        this.startFight();
+      },
+      onRestart: () => {
+        this.audio.unlock();
+        this.audio.play('uiSelect');
+        this.startFight();
+      },
+      onNextLevel: () => {
+        this.audio.unlock();
+        this.audio.play('uiSelect');
+        const curIdx = PROGRESSION_ORDER.indexOf(this.selectedBoss.id);
+        const nextBossId = PROGRESSION_ORDER[Math.min(PROGRESSION_ORDER.length - 1, curIdx + 1)];
+        const nextBoss = BOSS_ROSTER.find((b) => b.id === nextBossId);
+        if (nextBoss) {
+          this.selectedBoss = nextBoss;
+          const matchingLvl = LEVELS.findIndex((l) => l.defaultBossId === nextBoss.id);
+          if (matchingLvl >= 0) this.levelIndex = matchingLvl;
+        }
+        this.startFight();
+      },
+      onMenu: () => {
+        this.audio.unlock();
+        this.phase = 'title';
+        this.input.setPlaying(false);
+        this.applyLevelAndBoss();
+        this.audio.playNextShuffled();
+      },
+      onSelectBoss: (bossId) => {
+        this.audio.unlock();
+        const found = BOSS_ROSTER.find((b) => b.id === bossId);
+        if (found) {
+          this.selectedBoss = found;
+          this.manualLevelChosen = false;
+          this.levelIndex = this.homeArenaForBoss(found.id);
+          this.applyLevelAndBoss();
+        }
+      },
+      onSelectLevel: (idx) => {
+        this.audio.unlock();
+        this.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, idx));
+        this.manualLevelChosen = true;
+        // Location choice does NOT overwrite the selected boss!
+        this.applyLevelAndBoss();
+      },
+      onSelectWeapon: (weapon) => {
+        this.audio.unlock();
+        this.player.setWeapon(weapon);
+        this.input.setWeaponVisual(this.player.weapon);
+      },
+      onUiClick: () => {
+        this.audio.unlock();
+        this.audio.play('uiClick');
+      },
+      onSfxVolumeChange: (v) => {
+        this.audio.unlock();
+        this.audio.setSfxVolume(v);
+      },
+      onMusicVolumeChange: (v) => {
+        this.audio.unlock();
+        this.audio.setMusicVolume(v);
+      },
+      onShuffle: () => {this.audio.unlock();this.audio.playNextShuffled();},
+      onQuality: q=>this.setQuality(q,true),
+      onRetroChange: (patch) => {
+        this.ps1.setSettings(patch);
+      },
+      onAcceptMercy: (kind) => {
+        this.audio.unlock();
+        this.audio.play('uiSelect');
+        this.activeMercy = kind;
+        const opt = MERCY_OPTIONS.find((m) => m.id === kind);
+        if (opt && !this.mercyStamps.includes(opt.stamp)) {
+          this.mercyStamps.push(opt.stamp);
+        }
+        this.consecutiveDeaths = 0;
+        this.startFight();
+      },
+      onPlayerNameChange: (name) => {
+        const clean = name.trim().slice(0, 22);
+        this.playerName = clean || 'БЕЗЫМЯННЫЙ';
+        try { localStorage.setItem('gognitog_player_name', this.playerName); } catch { /* ignore */ }
+      },
+      onToggleUnlockAll: () => {
+        this.audio.unlock();
+        this.audio.play('uiClick');
+        this.allUnlockedOverride = !this.allUnlockedOverride;
+        try { localStorage.setItem('gognitog_unlock_all', this.allUnlockedOverride ? '1' : '0'); } catch { /* ignore */ }
+      },
+    });
+
+    this.applyLevelAndBoss();
+
+    window.addEventListener('resize', () => {
+      this.ps1.onResize();
+    });
+
+    this.engine.runRenderLoop(() => {
+      const dt = Math.min(this.engine.getDeltaTime() / 1000, 0.05);
+      this.ps1.update(Math.min(.25,this.engine.getDeltaTime()/1000));
+      this.tick(dt);
+      this.scene.render();
+    });
+  }
+
+  private setQuality(q:number,save:boolean){
+    if(save)try{localStorage.setItem('gognitog_quality',String(q));}catch{ /* private browsing */ }
+    if(this.quality===q)return;
+    this.quality=q;
+    this.loadScenery();
+  }
+
+  private loadScenery(){
+    const level=LEVELS[this.arenaIndex];
+    this.arena.loadLevel(level,this.seed,this.quality);
+    this.ps1.setAtmosphere(level.grade,this.quality);
+  }
+
+  private homeArenaForBoss(id: BossDefinition['id']): number {
+    switch (id) {
+      case 'roma':
+        return 0; // I · Квартира на Удельной
+      case 'dasha':
+        return 1; // II · Чистилище OZON
+      case 'anekim':
+        return 2; // III · Полуночный парк
+      case 'troakar':
+        return 3; // IV · Мёртвая материя
+      case 'gognitog': {
+        // Random between all arenas for Gognitog (excluding last repeated)
+        const pool = LEVELS.map((_, i) => i).filter((i) => i !== this.lastArena);
+        return pool[Math.floor(seeded((this.seed + Date.now()) >>> 0)() * pool.length)] ?? LEVELS.length - 1;
+      }
+    }
+  }
+
+  private applyLevelAndBoss(): void {
+    this.arenaIndex = this.levelIndex;
+    this.loadScenery();
+    this.player.reset();
+    this.boss.configureForLevel(LEVELS[this.levelIndex], this.selectedBoss);
+  }
+
+  private startFight(): void {
+    this.seed = (this.seed + 1) >>> 0;
+    if (!this.manualLevelChosen) {
+      this.levelIndex = this.homeArenaForBoss(this.selectedBoss.id);
+    }
+    this.arenaIndex = this.levelIndex;
+    this.lastArena = this.arenaIndex;
+    this.loadScenery();
+    this.player.applyMercyBuff(this.activeMercy);
+    this.player.reset();
+    this.boss.configureForLevel(LEVELS[this.levelIndex],this.selectedBoss);
+    if (this.activeMercy === 'tangerine') {
+      this.boss.applyPhaseSkipMercy();
+    }
+    this.ui.resetTrails();
+    this.hitstopTimer = 0;
+    this.glamourTimer = 0;
+    this.attempts = Math.max(1, this.totalDeaths + 1);
+    const stageCard = STAGE_INTROS.find((s) => s.bossId === this.selectedBoss.id) ?? STAGE_INTROS[0];
+    this.introTitle = stageCard.title;
+    this.introBody = `${stageCard.lines.join('\n')}\n\n${this.selectedBoss.name} — ${this.selectedBoss.introQuote}`;
+    this.phase = 'intro';
+    this.introEnd = performance.now() + 2800;
+    this.input.setPlaying(false);
+    this.input.setHealCharges(this.player.healCharges);
+    this.input.setWeaponVisual(this.player.weapon);
+    this.audio.play('roundStart');
+    this.audio.playBossMusic(this.selectedBoss.id);
+  }
+
+  private tick(dt: number): void {
+    const inp = this.input.consume();
+
+    if (this.phase === 'title') {
+      this.player.sprite.updateAnimation(dt, 0, 0);
+      this.boss.sprite.updateAnimation(dt, 0, 0);
+      this.arena.update(dt, this.player.pos, this.boss.pos, false);
+      if (inp.restartQueued) {
+        this.startFight();
+      }
+    } else if(this.phase==='intro'){
+      this.player.sprite.updateAnimation(dt,0,0);
+      this.boss.sprite.updateAnimation(dt,0,0);
+      this.arena.update(dt,this.player.pos,this.boss.pos,false);
+      if(performance.now()>=this.introEnd){
+        this.phase='playing';
+        this.input.setPlaying(true);
+      }
+    } else if (this.phase === 'playing') {
+      if (this.hitstopTimer > 0) {
+        this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+        this.arena.update(dt * 0.25, this.player.pos, this.boss.pos, true);
+      } else {
+        this.runElapsedSec += dt;
+        if (this.glamourTimer > 0) this.glamourTimer = Math.max(0, this.glamourTimer - dt);
+        const shakeFn = (amt: number) => this.arena.addShake(amt);
+        this.player.update(dt, inp, this.boss.pos, shakeFn);
+        this.boss.update(dt, this.player, shakeFn);
+        this.input.setWeaponVisual(this.player.weapon);
+
+        // Machine gun tracer bullet hits
+        this.player.updateBullets(dt, this.boss.pos, !this.boss.isDead(), (dmg) => {
+          this.boss.takeDamage(dmg, shakeFn, false, true);
+        });
+
+        // Greatsword melee hits (3-hit combo with heavy finisher!)
+        if (this.player.isAttackActive() && !this.boss.isDead()) {
+          const hitCenter = this.player.getAttackHitCenter();
+          const dist = Math.hypot(hitCenter.x - this.boss.pos.x, hitCenter.z - this.boss.pos.z);
+          if (dist <= BOSS_CONFIG.radius + PLAYER_CONFIG.attackRange * 0.48) {
+            const { damage, isHeavy } = this.player.consumeHitDamage();
+            if (this.boss.takeDamage(damage, shakeFn, isHeavy)) {
+              this.hitstopTimer = isHeavy
+                ? PLAYER_CONFIG.attackHitstop * 1.4
+                : PLAYER_CONFIG.attackHitstop;
+            }
+          }
+        }
+
+        if (this.boss.isDead()) {
+          this.phase = 'bossDying';
+          this.input.setPlaying(false);
+          this.player.clearBullets();
+          this.boss.startDeathSequence(shakeFn);
+          this.audio.playBossDeath();
+        } else if (this.player.isDead()) {
+          this.phase = 'defeat';
+          this.totalDeaths += 1;
+          this.consecutiveDeaths += 1;
+          const card = pickMuseumDeath(
+            this.selectedBoss.id,
+            LEVELS[this.arenaIndex].id,
+            this.visitorNo,
+            this.totalDeaths,
+          );
+          this.deathHeadline = card.headline;
+          this.deathPlacard = card.placard;
+          this.boss.sprite.setExpression('laugh');
+          this.input.setPlaying(false);
+          this.audio.play('defeat');
+          this.arena.addShake(0.42);
+        }
+
+        this.arena.update(dt, this.player.pos, this.boss.pos, !this.boss.isDead());
+      }
+      this.input.setHealCharges(this.player.healCharges);
+    } else if (this.phase === 'bossDying') {
+      this.player.sprite.updateAnimation(dt, 0, 0);
+      const done = this.boss.updateDeathSequence(dt, (amt) => this.arena.addShake(amt));
+      this.arena.update(dt, this.player.pos, this.boss.pos, false);
+      if (done) {
+        this.consecutiveDeaths = 0;
+        const idx = PROGRESSION_ORDER.indexOf(this.selectedBoss.id);
+        if (idx >= 0 && idx + 2 > this.unlockedCount) {
+          this.unlockedCount = Math.min(5, idx + 2);
+          try { localStorage.setItem('gognitog_unlocked_count', String(this.unlockedCount)); } catch { /* ignore */ }
+        }
+        if (this.selectedBoss.id === 'gognitog') {
+          this.phase = 'finalPreamble';
+          this.finalPreambleEnd = performance.now() + 1700;
+        } else {
+          this.phase = 'victory';
+          this.audio.play('victory');
+          this.arena.addShake(0.32);
+        }
+      }
+    } else if (this.phase === 'finalPreamble') {
+      this.player.sprite.updateAnimation(dt, 0, 0);
+      this.arena.update(dt, this.player.pos, this.boss.pos, false);
+      if (performance.now() >= this.finalPreambleEnd) {
+        this.phase = 'victory';
+        this.audio.play('victory');
+        this.arena.addShake(0.32);
+      }
+    } else {
+      this.player.sprite.updateAnimation(dt, 0, 0);
+      this.boss.sprite.updateAnimation(dt, 0, 0, this.boss.phase === 2 && Boolean(this.boss.def.jetHeadInP2));
+      this.arena.update(dt, this.player.pos, this.boss.pos, false);
+      if (inp.restartQueued) {
+        this.startFight();
+      }
+    }
+
+    this.effects.update(dt);
+
+    const level = LEVELS[this.arenaIndex];
+    this.ui.update(dt, {
+      phase: this.phase,
+      playerHp: this.player.hp,
+      playerMaxHp: this.player.getMaxHp(),
+      playerStamina: this.player.stamina,
+      playerMaxStamina: PLAYER_CONFIG.maxStamina,
+      healCharges: this.player.healCharges,
+      maxHealCharges: this.player.getMaxHealCharges(),
+      weapon: this.player.weapon,
+      warning: this.phase==='playing'?this.boss.warning():'',
+      eventBanner: this.phase==='playing'?this.boss.getEventBanner():'',
+      introTitle: this.introTitle,
+      introBody: this.introBody,
+      bossName: this.boss.getDisplayName(),
+      bossHp: this.boss.hp,
+      bossMaxHp: this.boss.maxHp,
+      bossPhase: this.boss.phase,
+      bossTransitioning: this.boss.isTransitioning(),
+      recentBossDamage: this.boss.recentDamage,
+      recentBossDamageTimer: this.boss.recentDamageTimer,
+      levelIndex: this.levelIndex,
+      levelCount: LEVELS.length,
+      levelNumeral: level.numeral,
+      levelName: level.name,
+      selectedBossId: this.selectedBoss.id,
+      sfxVolume: this.audio.getSfxVolume(),
+      musicVolume: this.audio.getMusicVolume(),
+      quality: this.quality,
+      retro: this.ps1.getSettings(),
+      playerName: this.playerName,
+      visitorNo: this.visitorNo,
+      runElapsedSec: this.runElapsedSec,
+      totalDeaths: this.totalDeaths,
+      attempts: this.attempts,
+      consecutiveDeaths: this.consecutiveDeaths,
+      activeMercy: this.activeMercy,
+      mercyStamps: [...this.mercyStamps],
+      deathHeadline: this.deathHeadline,
+      deathPlacard: this.deathPlacard,
+      glamourActive: this.phase === 'playing' && this.glamourTimer > 0,
+      unlockedCount: this.unlockedCount,
+      allUnlockedOverride: this.allUnlockedOverride,
+    });
+  }
+}

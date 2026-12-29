@@ -1,0 +1,557 @@
+import { AUDIO_CONFIG, type MusicKey, type SfxEvent, type VoiceCue } from '../config/audio';
+import { SoundFX } from './sound';
+
+const STORAGE_SFX_KEY = 'gognitog_sfx_vol';
+const STORAGE_MUSIC_KEY = 'gognitog_music_vol';
+
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+function readStoredNumber(key: string, fallback: number): number {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    const n = Number(raw);
+    return Number.isFinite(n) ? clamp01(n) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Generates a crunchy 12-bit / lo-fi phone-speaker quantization curve
+ * for Web Audio WaveShaperNode.
+ */
+function makeOldPhoneBitcrushCurve(levels = 64, drive = 1.65): Float32Array<ArrayBuffer> {
+  const samples = 2048;
+  const curve = new Float32Array(new ArrayBuffer(samples * 4));
+  for (let i = 0; i < samples; i++) {
+    const x = (i * 2) / samples - 1;
+    // Soft clip to mimic tiny overdriven phone speaker
+    const driven = Math.tanh(x * drive) / Math.tanh(drive);
+    // Staircase quantization for crunchy lo-fi texture
+    curve[i] = Math.round(driven * levels) / levels;
+  }
+  return curve;
+}
+
+/**
+ * Centralized Web Audio manager:
+ * - Curated Kenney CC0 SFX with pitch/volume jitter & no immediate repeat
+ * - Mobile browser gesture unlock + concurrency cap
+ * - Separate SFX & Music volume buses persisted in localStorage
+ * - Stereo tape modulation and parallel saturation for background music
+ * - Fallback to procedural SoundFX synth if an .ogg cannot be decoded (e.g. Safari)
+ * - Extensible hooks for custom music tracks and character voice lines
+ */
+export class AudioManager {
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
+  private voiceGain: GainNode | null = null;
+
+  private sfxVolume: number;
+  private musicVolume: number;
+  private muted = false;
+
+  private readonly buffers = new Map<string, AudioBuffer | null>();
+  private readonly loadingPromises = new Map<string, Promise<AudioBuffer | null>>();
+  private readonly lastPlayedAt = new Map<SfxEvent, number>();
+  private readonly lastVariantIdx = new Map<SfxEvent, number>();
+  private activeSfxCount = 0;
+
+  private readonly fallback = new SoundFX();
+
+  // Streaming music element routed through stereo tape chain
+  private musicEl: HTMLAudioElement | null = null;
+  private musicSourceNode: MediaElementAudioSourceNode | null = null;
+  private musicCurrentUrl: string | null = null;
+  private musicPendingUrl: string | null = null;
+  private musicBag: string[] = [];
+  private lastMusicUrl: string | null = null;
+
+  constructor() {
+    this.sfxVolume = readStoredNumber(STORAGE_SFX_KEY, AUDIO_CONFIG.defaultSfxVolume);
+    this.musicVolume = readStoredNumber(STORAGE_MUSIC_KEY, AUDIO_CONFIG.defaultMusicVolume);
+  }
+
+  unlock(): void {
+    this.fallback.unlock();
+    if (!this.ctx) {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      try {
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.sfxGain = this.ctx.createGain();
+        this.musicGain = this.ctx.createGain();
+        this.voiceGain = this.ctx.createGain();
+
+        this.sfxGain.connect(this.masterGain);
+        this.musicGain.connect(this.masterGain);
+        this.voiceGain.connect(this.masterGain);
+        const limiter=this.ctx.createDynamicsCompressor();
+        limiter.threshold.value=-4;
+        limiter.knee.value=5;
+        limiter.ratio.value=12;
+        limiter.attack.value=.003;
+        limiter.release.value=.15;
+        this.masterGain.connect(limiter).connect(this.ctx.destination);
+
+        this.applyGains();
+        this.preloadAllSfx();
+        this.setupMusicElement();
+      } catch {
+        this.ctx = null;
+        return;
+      }
+    }
+
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume().then(()=>{
+        if(this.musicPendingUrl)this.playMusicUrl(this.musicPendingUrl);
+      }).catch(() => undefined);
+    }
+
+    if (this.musicPendingUrl) {
+      const url = this.musicPendingUrl;
+      this.musicPendingUrl = null;
+      this.playMusicUrl(url);
+    } else if (this.musicEl && this.musicCurrentUrl && this.musicEl.paused && this.musicVolume > 0 && !this.muted) {
+      void this.musicEl.play().catch(() => undefined);
+    }
+  }
+
+  private setupMusicElement(): void {
+    if (!this.ctx || !this.musicGain || this.musicEl) return;
+    const el = new Audio();
+    el.loop = false;
+    el.preload = 'auto';
+    el.crossOrigin = 'anonymous';
+    el.addEventListener('ended', () => {
+      this.playNextShuffled();
+    });
+    this.musicEl = el;
+
+    try {
+      const src = this.ctx.createMediaElementSource(el);
+      this.musicSourceNode = src;
+
+      // Stereo wow and flutter. Modulate delay continuously without resampling files.
+      const tape = this.ctx.createDelay(.04);
+      tape.delayTime.value = .014;
+      for (const [hz, depth] of [[.43,.0018],[.71,.00085],[5.3,.000075]]) {
+        const osc=this.ctx.createOscillator();
+        const amount=this.ctx.createGain();
+        osc.frequency.value=hz;
+        amount.gain.value=depth;
+        osc.connect(amount).connect(tape.delayTime);
+        osc.start();
+      }
+      const hp=this.ctx.createBiquadFilter();
+      hp.type='highpass';
+      hp.frequency.value=38;
+      hp.Q.value=.7;
+      const lp=this.ctx.createBiquadFilter();
+      lp.type='lowpass';
+      lp.frequency.value=14200;
+      lp.Q.value=.58;
+      src.connect(hp).connect(lp).connect(tape);
+      const clean=this.ctx.createGain();
+      const grit=this.ctx.createGain();
+      clean.gain.value=.8;
+      grit.gain.value=.2;
+      const shaper=this.ctx.createWaveShaper();
+      shaper.curve=makeOldPhoneBitcrushCurve(512,1.3);
+      shaper.oversample='2x';
+      tape.connect(clean).connect(this.musicGain);
+      tape.connect(shaper).connect(grit).connect(this.musicGain);
+    } catch {
+      if (this.musicSourceNode) {
+        this.musicSourceNode.disconnect();
+        this.musicSourceNode.connect(this.musicGain);
+      } else el.volume=this.muted?0:this.musicVolume;
+    }
+  }
+
+  private applyGains(): void {
+    const m = this.muted ? 0 : 1;
+    if (this.masterGain) this.masterGain.gain.value = m;
+    if (this.sfxGain) this.sfxGain.gain.value = this.sfxVolume;
+    if (this.musicGain && this.ctx) this.musicGain.gain.setTargetAtTime(this.musicVolume, this.ctx.currentTime,.015);
+    if (this.musicEl && !this.musicSourceNode) this.musicEl.volume=m*this.musicVolume;
+    if (this.voiceGain) this.voiceGain.gain.value = Math.min(1, this.sfxVolume * 1.1);
+  }
+
+  getSfxVolume(): number {
+    return this.sfxVolume;
+  }
+
+  getMusicVolume(): number {
+    return this.musicVolume;
+  }
+
+  setSfxVolume(v: number): void {
+    this.sfxVolume = clamp01(v);
+    try {
+      localStorage.setItem(STORAGE_SFX_KEY, String(this.sfxVolume));
+    } catch {
+      // ignore storage errors
+    }
+    this.applyGains();
+  }
+
+  setMusicVolume(v: number): void {
+    this.musicVolume = clamp01(v);
+    try {
+      localStorage.setItem(STORAGE_MUSIC_KEY, String(this.musicVolume));
+    } catch {
+      // ignore storage errors
+    }
+    this.applyGains();
+  }
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    this.fallback.setMuted(muted);
+    this.applyGains();
+  }
+
+  isMuted(): boolean {
+    return this.muted;
+  }
+
+  private preloadAllSfx(): void {
+    for (const key of Object.keys(AUDIO_CONFIG.sfx) as SfxEvent[]) {
+      for (const file of AUDIO_CONFIG.sfx[key].files) {
+        void this.loadBuffer(file);
+      }
+    }
+  }
+
+  private loadBuffer(url: string): Promise<AudioBuffer | null> {
+    if (this.buffers.has(url)) {
+      return Promise.resolve(this.buffers.get(url) ?? null);
+    }
+    const existing = this.loadingPromises.get(url);
+    if (existing) return existing;
+    if (!this.ctx) return Promise.resolve(null);
+
+    const p = fetch(url)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .then((arr) => this.ctx!.decodeAudioData(arr))
+      .then((buf) => {
+        this.buffers.set(url, buf);
+        return buf;
+      })
+      .catch(() => {
+        this.buffers.set(url, null);
+        return null;
+      })
+      .finally(() => {
+        this.loadingPromises.delete(url);
+      });
+    this.loadingPromises.set(url, p);
+    return p;
+  }
+
+  play(event: SfxEvent): void {
+    if (this.muted || this.sfxVolume <= 0.001) return;
+
+    const cfg = AUDIO_CONFIG.sfx[event];
+    const now = performance.now();
+    const last = this.lastPlayedAt.get(event) ?? 0;
+    if (now - last < cfg.cooldownMs) return;
+    this.lastPlayedAt.set(event, now);
+
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running') {
+      this.playFallback(event);
+      return;
+    }
+
+    if (this.activeSfxCount >= AUDIO_CONFIG.maxConcurrentSfx) {
+      return;
+    }
+
+    // Pick variant avoiding immediate repeat when possible
+    let idx = 0;
+    if (cfg.files.length > 1) {
+      const prev = this.lastVariantIdx.get(event) ?? -1;
+      idx = Math.floor(Math.random() * cfg.files.length);
+      if (idx === prev) idx = (idx + 1) % cfg.files.length;
+      this.lastVariantIdx.set(event, idx);
+    }
+    const url = cfg.files[idx];
+    const cached = this.buffers.get(url);
+    if (!cached) {
+      // Trigger lazy load and use procedural fallback immediately so there's zero silence
+      void this.loadBuffer(url);
+      this.playFallback(event);
+      return;
+    }
+
+    if (event === 'lightHit' || event === 'heavyHit') {
+      this.fallback.hit();
+    }
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = cached;
+    src.playbackRate.value = cfg.pitchMin + Math.random() * (cfg.pitchMax - cfg.pitchMin);
+
+    const g = this.ctx.createGain();
+    const jitter = (Math.random() * 2 - 1) * cfg.volJitter;
+    g.gain.value = Math.max(0.05, cfg.volume + jitter);
+
+    src.connect(g);
+    g.connect(this.sfxGain);
+
+    this.activeSfxCount += 1;
+    src.onended = () => {
+      this.activeSfxCount = Math.max(0, this.activeSfxCount - 1);
+      src.disconnect();
+      g.disconnect();
+    };
+    try {
+      src.start(0);
+    } catch {
+      this.activeSfxCount = Math.max(0, this.activeSfxCount - 1);
+      this.playFallback(event);
+    }
+  }
+
+  private playFallback(event: SfxEvent): void {
+    switch (event) {
+      case 'lightHit':
+      case 'heavyHit':
+        this.fallback.hit();
+        break;
+      case 'miss':
+        this.fallback.slash();
+        break;
+      case 'block':
+        this.fallback.tangerineThrow();
+        break;
+      case 'roll':
+        this.fallback.roll();
+        break;
+      case 'playerHurt':
+        this.fallback.playerHurt();
+        break;
+      case 'magicAttack':
+        this.fallback.telegraph();
+        break;
+      case 'beam':
+        this.fallback.beam();
+        break;
+      case 'tangerineShot':
+      case 'gunshot':
+        this.fallback.tangerineThrow();
+        break;
+      case 'shockwave':
+        this.fallback.shockwave();
+        break;
+      case 'phase2':
+        this.fallback.phase2();
+        break;
+      case 'victory':
+        this.fallback.victory();
+        break;
+      case 'defeat':
+        this.fallback.defeat();
+        break;
+      case 'heal':
+      case 'roundStart':
+        this.fallback.heal();
+        break;
+      case 'uiClick':
+      case 'uiSelect':
+        break;
+    }
+  }
+
+  private pickNextShuffledUrl(): string | null {
+    const list = AUDIO_CONFIG.musicPlaylist;
+    if (this.musicBag.length === 0) {
+      this.musicBag = [...list];
+      for (let i = this.musicBag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = this.musicBag[i];
+        this.musicBag[i] = this.musicBag[j];
+        this.musicBag[j] = tmp;
+      }
+      if (this.lastMusicUrl && this.musicBag.length > 1 && this.musicBag[0] === this.lastMusicUrl) {
+        const swap = this.musicBag[0];
+        this.musicBag[0] = this.musicBag[this.musicBag.length - 1];
+        this.musicBag[this.musicBag.length - 1] = swap;
+      }
+    }
+    const next = this.musicBag.shift()!;
+    this.lastMusicUrl = next;
+    return next;
+  }
+
+  private playMusicUrl(url: string): void {
+    this.musicCurrentUrl = url;
+    this.musicBag = this.musicBag.filter(track => track !== url);
+    this.musicPendingUrl = null;
+    this.lastMusicUrl = url;
+    if (!this.ctx || !this.musicEl || this.ctx.state !== 'running') {
+      this.musicPendingUrl = url;
+      return;
+    }
+
+    const absTarget = new URL(url, window.location.href).href;
+    if (this.musicEl.src !== absTarget) {
+      this.musicEl.src = url;
+      this.musicEl.currentTime = 0;
+    }
+    this.applyGains();
+    void this.musicEl.play().catch(() => {
+      if (this.musicCurrentUrl === url) this.musicPendingUrl = url;
+    });
+  }
+
+  hasMusic(): boolean { return !!this.musicCurrentUrl; }
+
+  playNextShuffled(): void {
+    const next = this.pickNextShuffledUrl();
+    if (next) this.playMusicUrl(next);
+  }
+
+  playBossMusic(bossId: string): void {
+    const signature = AUDIO_CONFIG.bossMusic[bossId];
+    if (signature) {
+      this.playMusicUrl(signature);
+    } else {
+      this.playNextShuffled();
+    }
+  }
+
+  playMusic(key: MusicKey): void {
+    const url = AUDIO_CONFIG.music[key];
+    if (!url) return;
+    if (this.musicCurrentUrl === url && this.musicEl && !this.musicEl.paused) return;
+    this.playMusicUrl(url);
+  }
+
+  stopMusic(): void {
+    this.musicCurrentUrl = null;
+    this.musicPendingUrl = null;
+    if (this.musicEl) {
+      this.musicEl.pause();
+      this.musicEl.currentTime = 0;
+    }
+  }
+
+  /**
+   * Dramatic 3-stage procedural boss death sound:
+   * 0.00s killing blow sub-bass boom -> 0.46s sideways body thud -> 0.72-1.85s soul dissolve.
+   */
+  playBossDeath(): void {
+    if (this.muted || this.sfxVolume <= 0.001) return;
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running') {
+      this.fallback.bossDeath();
+      return;
+    }
+    const ctx = this.ctx;
+    const out = this.sfxGain;
+    const t0 = ctx.currentTime;
+
+    const addTone = (
+      type: OscillatorType,
+      fStart: number,
+      fEnd: number,
+      dur: number,
+      peak: number,
+      delay: number,
+      lpFreq?: number,
+    ) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(Math.max(20, fStart), t0 + delay);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, fEnd), t0 + delay + dur);
+      gain.gain.setValueAtTime(0.0001, t0 + delay);
+      gain.gain.linearRampToValueAtTime(peak, t0 + delay + Math.min(0.03, dur * 0.2));
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + delay + dur);
+      if (lpFreq) {
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = lpFreq;
+        osc.connect(lp).connect(gain).connect(out);
+      } else {
+        osc.connect(gain).connect(out);
+      }
+      osc.start(t0 + delay);
+      osc.stop(t0 + delay + dur + 0.04);
+    };
+
+    const addNoise = (
+      dur: number,
+      peak: number,
+      delay: number,
+      filterType: BiquadFilterType,
+      fStart: number,
+      fEnd: number,
+      q = 1.0,
+    ) => {
+      const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const filt = ctx.createBiquadFilter();
+      filt.type = filterType;
+      filt.Q.value = q;
+      filt.frequency.setValueAtTime(fStart, t0 + delay);
+      filt.frequency.exponentialRampToValueAtTime(Math.max(40, fEnd), t0 + delay + dur);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t0 + delay);
+      gain.gain.linearRampToValueAtTime(peak, t0 + delay + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + delay + dur);
+      src.connect(filt).connect(gain).connect(out);
+      src.start(t0 + delay);
+      src.stop(t0 + delay + dur + 0.04);
+    };
+
+    // 1. Killing blow boom
+    addTone('sine', 115, 26, 0.95, 0.42, 0);
+    addTone('sawtooth', 170, 38, 0.75, 0.24, 0, 420);
+    addNoise(0.24, 0.22, 0, 'lowpass', 900, 180, 0.9);
+
+    // 2. Heavy sideways body thud on floor
+    addTone('triangle', 82, 28, 0.38, 0.34, 0.46);
+    addNoise(0.22, 0.2, 0.46, 'lowpass', 320, 120, 1.1);
+
+    // 3. Soul dissolve shimmer & fading triad
+    addNoise(1.1, 0.18, 0.72, 'bandpass', 280, 1750, 1.4);
+    addTone('triangle', 146.83, 146.83, 1.15, 0.09, 0.74);
+    addTone('triangle', 220.0, 220.0, 1.15, 0.085, 0.8);
+    addTone('triangle', 277.18, 277.18, 1.2, 0.08, 0.86);
+  }
+
+  /**
+   * Ready hook for future custom character voice lines configured in AUDIO_CONFIG.voices.
+   */
+  playVoice(charId: string, cue: VoiceCue): void {
+    if (this.muted || !this.ctx || !this.voiceGain || this.ctx.state !== 'running') return;
+    const files = AUDIO_CONFIG.voices[charId]?.[cue];
+    if (!files || files.length === 0) return;
+    const url = files[Math.floor(Math.random() * files.length)];
+    void this.loadBuffer(url).then((buf) => {
+      if (!buf || !this.ctx || !this.voiceGain) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(this.voiceGain);
+      src.start(0);
+    });
+  }
+}

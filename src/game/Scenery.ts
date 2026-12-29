@@ -1,0 +1,433 @@
+import {
+  Color3, Color4, DynamicTexture, Engine, Mesh, MeshBuilder, ParticleSystem,
+  Scene, ShaderMaterial, ShadowGenerator, StandardMaterial, Texture, Vector3,
+  type DirectionalLight, type AbstractMesh,
+} from '@babylonjs/core';
+import { assetPath } from '../config/assets';
+import { seeded, type LevelConfig } from '../config/levels';
+import { BillboardSprite } from './BillboardSprite';
+import { profileForProp } from './SpriteAnimator';
+
+const hex = Color3.FromHexString;
+type Paint = CanvasRenderingContext2D;
+
+function paint(scene: Scene, size: number, draw: (c: Paint) => void) {
+  const tex = new DynamicTexture('scenery',size,scene,false,Texture.BILINEAR_SAMPLINGMODE);
+  draw(tex.getContext() as Paint);
+  tex.hasAlpha = true;
+  tex.update();
+  return tex;
+}
+
+function surface(scene: Scene, level: LevelConfig, wall: boolean) {
+  const rand = seeded(level.sides + Number(wall));
+  const tex = paint(scene,128,c=>{
+    c.fillStyle = '#aaa'; c.fillRect(0,0,128,128);
+    const step = wall ? 32 : ({parquet:16, concrete:64, ice:64, sand:128, marble:32, stone:32})[level.pattern];
+    for(let y=0;y<128;y+=step) {
+      const w = wall || step===16 ? 64 : step;
+      for(let x=-(y/step%2)*w/2;x<128;x+=w) {
+        const v=199+Math.floor(rand()*45);
+        c.fillStyle='rgb('+[v,v,v]+')'; c.fillRect(x,y,w-1.6,step-1.6);
+        c.fillStyle='#ffffff50'; c.fillRect(x,y,w-1,1);
+      }
+    }
+    for(let i=0;i<1900;i++){
+      c.fillStyle=rand()<.5?'#00000012':'#ffffff21';
+      c.fillRect(rand()*128,rand()*128,level.pattern==='parquet'||level.pattern==='sand'?7:2,1);
+    }
+    if(wall){
+      const g=c.createLinearGradient(0,0,0,128);
+      g.addColorStop(0,'#0000');g.addColorStop(1,'#130d20af');
+      c.fillStyle=g;c.fillRect(0,0,128,128);
+    }
+  });
+  tex.hasAlpha=false;
+  tex.wrapU=tex.wrapV=Texture.WRAP_ADDRESSMODE;
+  tex.updateSamplingMode(Texture.NEAREST_SAMPLINGMODE);
+  tex.uScale=wall?2:5;tex.vScale=wall?1:5;
+  return tex;
+}
+
+export class Scenery {
+  private meshes: AbstractMesh[]=[];
+  private props: BillboardSprite[]=[];
+  private materials: (StandardMaterial|ShaderMaterial)[]=[];
+  private particles?: ParticleSystem;
+  private shadow?: ShadowGenerator;
+  private water?: ShaderMaterial;
+  private flicker?: StandardMaterial;
+  private sun?: Mesh;
+  private time=0;
+
+  constructor(scene:Scene, level:LevelConfig, seed:number, quality:number, key:DirectionalLight,
+    floor:StandardMaterial, wall:StandardMaterial, trim:StandardMaterial) {
+    const rand=seeded(seed);
+    const lit=quality>0, ultra=quality===2;
+    const museum=level.pattern==='stone', park=level.pattern==='ice', desert=level.pattern==='sand';
+    const glow=hex(level.glow);
+    key.direction.set(desert?-.98:-.45,desert?-.34:-1,.38);
+    key.intensity=(desert?1.24:.78)+rand()*.1;
+    floor.diffuseTexture=surface(scene,level,false);
+    wall.diffuseTexture=surface(scene,level,true);
+    floor.specularColor=Color3.White().scale(park?.36:museum?.18:.04);
+    floor.specularPower=park?16:40;
+
+    const material=(color:Color3,emission=false)=>{
+      const m=new StandardMaterial('decor',scene);
+      m.specularColor=Color3.Black();m.diffuseColor=color;
+      if(emission){m.disableLighting=true;m.diffuseColor=Color3.Black();m.emissiveColor=color;}
+      this.materials.push(m);return m;
+    };
+    const position=<T extends AbstractMesh>(m:T,x:number,y:number,z:number)=>{
+      m.position.set(x,y,z);m.isPickable=false;this.meshes.push(m);return m;
+    };
+    const box=(x:number,y:number,z:number,w:number,h:number,d:number,mat=wall)=>{
+      const m=MeshBuilder.CreateBox('architecture',{width:w,height:h,depth:d},scene);
+      m.material=mat;return position(m,x,y,z);
+    };
+    const wallStep = (Math.PI * 2) / level.sides;
+    const placed: Array<[number, number]> = [];
+    let lastDesk: { px: number; pz: number; size: number; yaw: number } | null = null;
+    const WALL_ALIGNED = new Set([
+      'wallpaper', 'radiator', 'desk', 'couch', 'rack', 'counter', 'relief',
+      'banner', 'eye_banner', 'bench', 'cursed_tv', 'gognitog_icon', 'lights',
+      'linux', 'atm', 'terminal', 'case', 'throne', 'arch',
+    ]);
+    const getWallEdge = (x: number, z: number) => {
+      const ang = Math.atan2(x, z);
+      const nearestEdge = Math.round(ang / wallStep) * wallStep;
+      const polyR = 15.72 / Math.cos(ang - nearestEdge);
+      return { ang, nearestEdge, polyR };
+    };
+    const clampInsideWall = (x: number, z: number, size: number, flatWall = false): [number, number] => {
+      const dist = Math.hypot(x, z);
+      if (dist < 0.01) return [x, z];
+      const { polyR } = getWallEdge(x, z);
+      const margin = flatWall ? 0.52 : Math.min(2.35, size * 0.44 + 0.65);
+      const maxR = Math.max(4.0, polyR - margin);
+      if (dist > maxR) {
+        const k = maxR / dist;
+        return [x * k, z * k];
+      }
+      return [x, z];
+    };
+    const prop = (name: string, x: number, z: number, size: number, y = 0, tilt = 0, keepOutside = false): [number, number] => {
+      const baseName = name.replace(/^props\//, '');
+      const luminous = ['linux', 'lamp', 'lights', 'atm', 'cursed_tv', 'solar_eye'].includes(baseName);
+      const flatWall = ['wallpaper', 'relief', 'banner', 'eye_banner', 'lights'].includes(baseName);
+      const alignToWall = !keepOutside && WALL_ALIGNED.has(baseName);
+      let px = x;
+      let pz = z;
+      let py = y;
+      let wallYaw: number | null = null;
+
+      if (!keepOutside && baseName === 'linux' && y > 0.5 && lastDesk) {
+        // Seat the Linux CRT cleanly on top of the preceding desk with matching angle
+        const nx = Math.sin(lastDesk.yaw);
+        const nz = Math.cos(lastDesk.yaw);
+        px = lastDesk.px - nx * 0.24;
+        pz = lastDesk.pz - nz * 0.24;
+        py = lastDesk.size * 0.72;
+        wallYaw = lastDesk.yaw;
+      } else if (!keepOutside) {
+        const { nearestEdge } = getWallEdge(x, z);
+        if (alignToWall) {
+          const isBackWall = Math.abs(nearestEdge) <= 0.85;
+          // Gently clamp yaw so side props never turn sideways/backwards away from the camera
+          const clampedYaw = Math.max(-0.55, Math.min(0.55, nearestEdge));
+          const nx = Math.sin(nearestEdge);
+          const nz = Math.cos(nearestEdge);
+          const tx = Math.cos(nearestEdge);
+          const tz = -Math.sin(nearestEdge);
+          const lateral = x * tx + z * tz;
+          const halfWall = 15.72 * Math.tan(wallStep * 0.5);
+          const maxLat = Math.max(0, halfWall - Math.min(halfWall * 0.85, size * 0.36));
+          const clampedLat = Math.max(-maxLat, Math.min(maxLat, lateral));
+          const inset = flatWall ? 0.45 : isBackWall ? 0.78 : Math.min(2.15, size * 0.38 + 0.9);
+          const edgeR = 15.72 - inset;
+          px = nx * edgeR + tx * clampedLat;
+          pz = nz * edgeR + tz * clampedLat;
+          wallYaw = clampedYaw;
+        } else {
+          [px, pz] = clampInsideWall(x, z, size, false);
+        }
+      }
+
+      if (baseName === 'desk' && wallYaw !== null) {
+        lastDesk = { px, pz, size, yaw: wallYaw };
+      }
+
+      const relPath = name.startsWith('props/') ? `assets/${name}.png` : `assets/arena/${name}.png`;
+      const sprite = new BillboardSprite(scene, {
+        name: baseName,
+        asset: { path: assetPath(relPath), width: size, height: size, yOffset: size / 2 },
+        unlit: true,
+        withShadow: lit && py === 0 && !flatWall,
+        shadowRadius: size * 0.26,
+        preserveAspect: true,
+        animProfile: profileForProp(name),
+        emissiveTint: luminous ? Color3.White() : hex(level.sky).scale(0.75),
+      });
+      sprite.setPosition(px, pz, py);
+      if (wallYaw !== null) {
+        sprite.setWallRotation(wallYaw);
+      }
+      sprite.setManualTilt(tilt);
+      sprite.updateAnimation(0, 0, 0);
+      this.props.push(sprite);
+      if (!keepOutside) placed.push([px, pz]);
+      return [px, pz];
+    };
+    const haze=(color:Color3,beam=false,dark=false)=>{
+      const m=material(color,true);
+      m.opacityTexture=paint(scene,64,c=>{
+        const g=c.createRadialGradient(32,32,0,32,32,32);
+        g.addColorStop(0,'#fff');g.addColorStop(.52,'#ffffff60');g.addColorStop(1,'#fff0');
+        c.fillStyle=g;
+        if(beam){c.beginPath();c.moveTo(25,0);c.lineTo(39,0);c.lineTo(64,64);c.lineTo(0,64);c.fill();}
+        else c.fillRect(0,0,64,64);
+      });
+      m.alphaMode=dark?Engine.ALPHA_COMBINE:Engine.ALPHA_ADD;
+      m.alpha=dark?.68:beam?.32:.54;m.disableDepthWrite=true;m.backFaceCulling=false;return m;
+    };
+    const soft=(x:number,y:number,z:number,w:number,h:number,mat:StandardMaterial,ground=false)=>{
+      const m=MeshBuilder.CreatePlane('light',{width:w,height:h},scene);
+      m.material=mat;if(ground)m.rotation.x=Math.PI/2;
+      return position(m,x,y,z);
+    };
+    const ao=lit?haze(Color3.Black(),false,true):null;
+    const halo=lit?haze(glow):null;
+    const shaft=lit?haze(park?glow:hex(level.sky),true):null;
+    const rim=MeshBuilder.CreateDisc('arenaFloor',{radius:16/Math.cos(Math.PI/level.sides),tessellation:level.sides},scene);
+    rim.rotation.x=Math.PI/2;rim.rotation.y=Math.PI/level.sides;
+    rim.material=floor;rim.receiveShadows=ultra;position(rim,0,0,0);
+    const edge=box(0,0,0,32*Math.tan(Math.PI/level.sides)+.08,1,.48);
+    const high=level.pattern==='parquet'||level.pattern==='concrete';
+    for(let i=0;i<level.sides;i++){
+      const a=i*2*Math.PI/level.sides;
+      const m=i?position(edge.createInstance('border'),0,0,0):edge;
+      const h=Math.cos(a)<-.3?.22:high?5:desert?.45:park?.72:1.15;
+      m.scaling.y=h;m.rotation.y=a;m.position.set(16*Math.sin(a),h/2-.14,16*Math.cos(a));
+    }
+    for (const args of level.anchors) prop(...args);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 5; i++) {
+        const a = (museum ? 1.13 : 0.74) + i * (museum ? 0.23 : 0.305) + rand() * 0.08;
+        const name = level.pool[(i + Math.floor(rand() * level.pool.length)) % level.pool.length];
+        const size = (['tree', 'fir', 'rack', 'pillar', 'obelisk'].includes(name) ? 4.8 : 3.15) * (0.86 + rand() * 0.26);
+        const rawX = side * 15.65 * Math.sin(a);
+        const rawZ = 15.65 * Math.cos(a);
+        const [cx, cz] = clampInsideWall(rawX, rawZ, size, false);
+        const tooClose = placed.some(([ox, oz]) => Math.hypot(ox - cx, oz - cz) < 2.2);
+        if (tooClose) continue;
+        prop(name, cx, cz, size, 0, (rand() - 0.5) * 0.08);
+        if (ao) soft(cx, 0.035, cz, Math.max(3.2, size * 1.1), 2.1, ao, true);
+      }
+    }
+    const neon=material(glow.scale(1.3),true);
+    if(park){
+      this.flicker=halo??undefined;
+      for(const x of [-12,-6,6,12]){
+        const z=Math.abs(x)===12?9:14;
+        prop('lamp',x,z,5.6);
+        if(halo&&shaft){
+          soft(x,4.6,z-.2,5,5,halo);soft(x,2.4,z-.3,6,5.3,shaft);
+          soft(x,.04,z-1,8,6,halo,true);
+        }
+      }
+      for(let i=-6;i<=6;i++){
+        prop(i%2?'fir':'tree',i*3,19+rand()*3,6+rand()*5,0,0,true);
+        box(i*.54,4.85+.023*i*i,13.8,.14,.15,.15,neon);
+      }
+    } else if(desert){
+      this.sun=MeshBuilder.CreateDisc('sun',{radius:2.1,tessellation:32},scene);
+      this.sun.material=neon;neon.fogEnabled=false;position(this.sun,10,7,23);
+      if(halo)soft(10,7,22.9,13,13,halo);
+      for(let i=-5;i<=5;i++){
+        const h=2+rand()*5;
+        box(i*4,h/2-1,24,5,h,5).rotation.z=rand()*.6;
+        if(ao)soft(i*4-3,.04,13,10,1.8,ao,true).rotation.y=.4;
+      }
+    } else if(museum){
+      const glass=material(Color3.White(),true);
+      glass.diffuseTexture=glass.emissiveTexture=paint(scene,256,c=>{
+        const sky=c.createLinearGradient(0,0,0,256);
+        sky.addColorStop(0,'#122543');sky.addColorStop(.58,'#4886ac');sky.addColorStop(1,'#b4e6ed');
+        c.fillStyle=sky;c.fillRect(0,0,256,256);
+        for(let i=0;i<64;i++){
+          const h=12+rand()*74;
+          c.fillStyle='#203c57';c.fillRect(i*4,256-h,4,h);
+          for(let j=0;j<h-5;j+=7)if(rand()>.55){
+            c.fillStyle=rand()>.4?'#d8ae68':'#85b9d1';c.fillRect(i*4+1,259-h+j,1,3);
+          }
+        }
+      });
+      glass.diffuseTexture.hasAlpha=false;
+      const frame=material(hex('#23354a'));
+      const gold=material(hex('#ffbf72'));
+      gold.emissiveColor=hex('#422513');
+      gold.diffuseTexture=surface(scene,level,true);
+      box(0,6,23,84,16,.3,glass);
+      for(const side of [-1,1]){
+        box(side*23,5,8,.35,18,31,glass);
+        for(let z=-6;z<23;z+=4)box(side*22.7,5,z,.24,18,.24,frame);
+        for(const y of [2,6,10])box(side*22.7,y,8,.25,.18,31,frame);
+        box(side*19,-.46,3,10,.5,42,wall);
+      }
+      const bar=box(-24,6,22.6,.18,16,.18,frame);
+      for(let x=-21;x<=24;x+=3)position(bar.createInstance('mullion'),x,6,22.6);
+      for(const y of [2,5,8,11])box(0,y,22.5,52,.16,.18,frame);
+      for(let i=0;i<3;i++)box(0,.18+i*.36,18,14-i,.36,5-i*.8,gold);
+      box(0,3.2,20,13,5,1,gold);
+      for(const side of [-1,1]){
+        prop('relief',side*6.6,17,4.7,1,0,true);
+        prop('pharaoh',side*8.6,15,3.6,.15,0,true);
+        prop('column',side*4.25,16.3,5.1,.9,0,true);
+        box(side*6.4,5.65,17.4,3.7,.45,2.4,gold);
+      }
+      box(0,3,19.4,4.5,5,.1,frame);
+      for(const x of [-5,-3,3,5])box(x,3.3,17.2,1.25,4.6,1.5,gold);
+      box(0,5.65,17.3,12,.72,2.2,gold);
+      box(0,6.12,17.3,12.6,.24,2.6,trim);
+      prop('gate',0,16.1,6.1,.65,0,true);
+      box(0,6.46,17.3,13,.24,2.85,gold);
+      for(let j=-8;j<=8;j++)box(j*.7,6,16.08,.38,.28,.14,trim);
+      const pillar=MeshBuilder.CreateCylinder('colonnade',{diameterTop:1.15,diameterBottom:1.6,height:8,tessellation:10},scene);
+      pillar.material=gold;position(pillar,-10,4,14);
+      for(const side of [-1,1]){
+        for(const [x,z] of [[10,14],[14,10],[17,5]]){
+          if(side!==-1||x!==10)position(pillar.createInstance('column'),side*x,4,z);
+          box(side*x,7.8,z,2,.56,2,gold);box(side*x,.33,z,2.2,.66,2.2,gold);
+          if(ao)soft(side*x,.05,z,6,4,ao,true);
+          if(shaft)soft(side*x,4,z-.4,6,12,shaft).rotation.z=-side*.43;
+        }
+        if(halo)soft(side*3.7,2,15.7,6,4,halo);
+        box(side*4,11,14.4,.07,5,.08,frame);
+      }
+      const sign=material(Color3.White(),true);
+      sign.diffuseTexture=sign.emissiveTexture=paint(scene,512,c=>{
+        c.fillStyle='#08090c';c.fillRect(0,0,512,512);
+        c.strokeStyle='#e2bc73';c.lineWidth=6;c.strokeRect(7,20,498,472);
+        c.scale(1,4);c.fillStyle='#fff0c4';c.font='bold 86px Georgia';c.textAlign='center';
+        c.fillText('NET NALA',256,94,474);
+      });
+      sign.diffuseTexture.hasAlpha=false;sign.fogEnabled=false;
+      soft(0,8.65,14.3,11.3,2.13,sign).rotation.x=.38;
+      const water=ultra?this.makeWater(scene):material(hex('#277083'),true);
+      for(const side of [-1,1]){
+        const pool=MeshBuilder.CreateGround('pool',{width:5,height:13,subdivisions:ultra?12:1},scene);
+        pool.material=water;position(pool,side*14,.07,10.5);
+        for(const x of [11.5,16.5])box(side*x,.1,10.5,.23,.22,13,trim);
+        for(const z of [4,17])box(side*14,.1,z,5,.22,.2,trim);
+      }
+    } else {
+      for(const x of [-10,-5,0,5,10]){
+        const z=15.8-Math.abs(x)*.28;
+        box(x,4.5,z,3.6,.18,.28,neon);
+        if(halo)soft(x,4.35,z-.25,7,3,halo);
+        if(shaft)soft(x,2.1,z-.3,6,5,shaft);
+      }
+    }
+    // Batch the static architecture by material. Instanced meshes keep their source.
+    const groups=new Map<StandardMaterial,Mesh[]>();
+    for(const m of this.meshes){
+      if(m.name!=='architecture'||!(m instanceof Mesh)||m.instances.length)continue;
+      const mat=m.material as StandardMaterial;
+      if(!groups.has(mat))groups.set(mat,[]);
+      groups.get(mat)!.push(m);
+    }
+    for(const group of groups.values()){
+      if(group.length<2)continue;
+      const batch=Mesh.MergeMeshes(group,true);
+      if(batch){batch.name='architecture';this.meshes.push(batch);}
+    }
+    this.meshes=this.meshes.filter(m=>!m.isDisposed());
+    if(lit && level.particles){
+      const snow=level.particles==='snow';
+      const p=this.particles=new ParticleSystem('weather',snow?110:52,scene);
+      p.particleTexture=new Texture(assetPath('assets/fx/particle.png'),scene);
+      p.emitter=new Vector3(0,snow?9:4,3);
+      p.minEmitBox=new Vector3(-17,-3,-12);p.maxEmitBox=new Vector3(17,2,14);
+      p.direction1=new Vector3(.1,snow?-1:-.1,.05);p.direction2=new Vector3(.4,snow?-.6:.12,.1);
+      p.minLifeTime=6;p.maxLifeTime=11;p.emitRate=snow?13:6;p.updateSpeed=.016;
+      p.minSize=.035;p.maxSize=snow?.13:.075;
+      p.color1=p.color2=Color4.FromColor3(snow?Color3.White():glow,.68);
+      p.colorDead=new Color4(1,1,1,0);p.start();
+    }
+    if(ultra){
+      const shadow=this.shadow=new ShadowGenerator(512,key);
+      shadow.usePercentageCloserFiltering=true;shadow.filteringQuality=ShadowGenerator.QUALITY_LOW;
+      shadow.bias=.001;shadow.normalBias=.025;shadow.setDarkness(.45);
+      shadow.transparencyShadow=true;
+      for(const m of scene.meshes)if(/^(player|boss)_(head|body)|^architecture$|^colonnade$/.test(m.name))shadow.addShadowCaster(m,false);
+    }
+    for(const m of scene.meshes)if(/^(boss|player)_shadow$/.test(m.name))m.setEnabled(lit);
+  }
+
+  private makeWater(scene:Scene){
+    const water=this.water=new ShaderMaterial('water',scene,{
+      vertexSource:`
+        precision highp float;
+        attribute vec3 position;
+        uniform mat4 world,worldViewProjection;
+        uniform float time;
+        varying vec3 pos;
+        void main(){
+          vec3 p=position;
+          p.y+=.018*sin(p.z*3.+time)*cos(p.x*4.-time);
+          pos=(world*vec4(p,1.)).xyz;
+          gl_Position=worldViewProjection*vec4(p,1.);
+        }`,
+      fragmentSource:`
+        precision highp float;
+        varying vec3 pos;
+        uniform float time;
+        uniform vec3 eye;
+        uniform sampler2D wavesA,wavesB;
+        void main(){
+          vec2 uv=pos.xz*.19;
+          vec2 n=texture2D(wavesA,uv+time*vec2(.02,.012)).rg+
+                 texture2D(wavesB,uv.yx*1.6-time*vec2(.015,.03)).gr-1.;
+          vec3 N=normalize(vec3(n.x*.16,1.,n.y*.16));
+          vec3 V=normalize(eye-pos);
+          float f=pow(1.-max(0.,dot(N,V)),3.);
+          vec3 R=reflect(-V,N);
+          vec3 q=pos+R*((10.-pos.z)/max(.01,R.z));
+          float pillar=(1.-smoothstep(.48,.92,abs(abs(q.x)-14.)))*step(0.,q.y)*step(q.y,8.);
+          vec3 mirror=mix(vec3(.38,.66,.85),vec3(.98,.73,.41),pillar);
+          float spec=pow(max(0.,dot(R,normalize(vec3(.2,.48,1.)))),38.);
+          gl_FragColor=vec4(mix(vec3(.035,.21,.27),mirror,.32+.65*f)+spec*.44,1.);
+        }`
+    },{attributes:['position'],uniforms:['world','worldViewProjection','time','eye'],samplers:['wavesA','wavesB']});
+    for(const [name,k] of [['wavesA',2],['wavesB',3]] as const){
+      const tex=paint(scene,64,c=>{
+        for(let x=0;x<64;x++)for(let y=0;y<64;y++){
+          const a=x*Math.PI/32,b=y*Math.PI/32;
+          c.fillStyle='rgb('+[128+100*Math.sin(k*a+Math.sin(b)),128+100*Math.cos(3*b+Math.sin(a*k)),245]+')';
+          c.fillRect(x,y,1,1);
+        }
+      });
+      tex.wrapU=tex.wrapV=Texture.WRAP_ADDRESSMODE;
+      water.setTexture(name,tex);
+    }
+    water.setVector3('eye',scene.activeCamera!.position);
+    this.materials.push(water);return water;
+  }
+
+  update(dt:number){
+    this.time+=dt;
+    this.water?.setFloat('time',this.time);
+    if(this.flicker)this.flicker.alpha=.54+Math.sin(this.time*2.7)*.055;
+    if(this.sun)this.sun.scaling.y=1+.012*Math.sin(this.time*4);
+    for(const sprite of this.props)sprite.updateAnimation(dt,0,0);
+  }
+
+  dispose(){
+    this.shadow?.dispose();
+    this.particles?.dispose();
+    for(const sprite of this.props)sprite.dispose();
+    for(const m of this.meshes.reverse())m.dispose();
+    for(const mat of this.materials)mat.dispose(false,true);
+  }
+}

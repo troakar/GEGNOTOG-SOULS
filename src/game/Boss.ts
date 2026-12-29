@@ -1,0 +1,1428 @@
+import {
+  Color3,
+  Color4,
+  DynamicTexture,
+  Material,
+  Mesh,
+  MeshBuilder,
+  Scene,
+  StandardMaterial,
+  Texture,
+  TransformNode,
+  Vector3,
+} from '@babylonjs/core';
+import { ARENA_CONFIG } from '../config/arena';
+import { ASSETS, BODIES } from '../config/assets';
+import { BOSS_ROSTER, type BossAttackDef, type BossDefinition } from '../config/bosses';
+import { BOSS_CONFIG } from '../config/entities';
+import type { LevelConfig } from '../config/levels';
+import {
+  drawDashArrow,
+  drawEspressoSplash,
+  drawMakeupBrush,
+  drawPowderOrb,
+  drawStarbucksCup,
+} from './AnekimArt';
+import type { AudioManager } from './AudioManager';
+import { BillboardSprite } from './BillboardSprite';
+import { CreatureCompanion } from './CreatureCompanion';
+import type { Effects } from './Effects';
+import type { Player } from './Player';
+import { makeMissile, type Special } from './FinaleArt';
+import { PuppetRig } from './PuppetRig';
+import { SPRITE_PROFILES } from './SpriteAnimator';
+
+type BossState = 'chase' | 'telegraph' | 'attack' | 'recovery' | 'phaseTransition';
+
+interface Projectile {
+  kind?: Special | 'powderOrb';
+  returns?: boolean;
+  sprite: BillboardSprite | null;
+  mesh: Mesh | null;
+  mat: StandardMaterial | null;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  radius: number;
+  damage: number;
+  age: number;
+  spin: number;
+  color: Color3;
+}
+
+interface CrescentWave {
+  mesh: Mesh;
+  mat: StandardMaterial;
+  x: number;
+  z: number;
+  dirX: number;
+  dirZ: number;
+  speed: number;
+  width: number;
+  damage: number;
+  dist: number;
+  hasHitPlayer: boolean;
+}
+
+interface RadialWave {
+  ring: Mesh;
+  mat: StandardMaterial;
+  ox: number;
+  oz: number;
+  radius: number;
+  maxRadius: number;
+  speed: number;
+  damage: number;
+  hasHitPlayer: boolean;
+}
+
+interface HazardZone {
+  mesh: Mesh;
+  mat: StandardMaterial;
+  x: number;
+  z: number;
+  radius: number;
+  length: number;
+  angle: number;
+  shape: 'circle' | 'strip' | 'mayo' | 'thread';
+  damage: number;
+  slowFactor?: number;
+  remaining: number;
+  warmup: number;
+  tickTimer: number;
+}
+
+interface Orbital {
+  mesh: Mesh;
+  mat: StandardMaterial;
+  angle: number;
+  launched: boolean;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  speed: number;
+  damage: number;
+  age: number;
+}
+
+interface GhostFX {
+  mesh: Mesh;
+  mat: StandardMaterial;
+  age: number;
+}
+
+function drawYarnTex(scene: Scene): DynamicTexture {
+  const tex = new DynamicTexture('yarn_tex', { width: 64, height: 64 }, scene, false);
+  tex.hasAlpha = true;
+  const ctx = tex.getContext() as CanvasRenderingContext2D;
+  ctx.clearRect(0, 0, 64, 64);
+  ctx.fillStyle = '#ff5c8a';
+  ctx.strokeStyle = '#6e1934';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(32, 32, 24, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = '#ffcf4d';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(32, 32, 16, 0.2, Math.PI * 1.4);
+  ctx.stroke();
+  ctx.strokeStyle = '#4de0b2';
+  ctx.beginPath();
+  ctx.arc(30, 34, 10, 1.5, Math.PI * 2.1);
+  ctx.stroke();
+  tex.update(true);
+  return tex;
+}
+
+/**
+ * Shared universal Boss controller powering all 5 unique bosses:
+ * ROMA, DASHA, TROAKAR, ANEKIM, and GOGNITOG using reusable attack primitives.
+ */
+export class Boss {
+  readonly sprite: PuppetRig;
+  readonly pos = new Vector3();
+
+  def: BossDefinition = BOSS_ROSTER[4];
+  maxHp: number = BOSS_CONFIG.maxHp;
+  hp: number = BOSS_CONFIG.maxHp;
+  phase: 1 | 2 = 1;
+  recentDamage = 0;
+  recentDamageTimer = 0;
+
+  private readonly scene: Scene;
+  private readonly effects: Effects;
+  private readonly audio: AudioManager;
+  private readonly crescentTex: Texture;
+  private readonly specialTextures=new Map<string,Texture>();
+  private readonly landing=Vector3.Zero();
+  private readonly leapFrom=Vector3.Zero();
+  private readonly yarnTex: DynamicTexture;
+  private readonly cupTex: DynamicTexture;
+  private readonly splashTex: DynamicTexture;
+  private readonly dashArrowTex: DynamicTexture;
+  private readonly brushTex: DynamicTexture;
+  private readonly powderOrbTex: DynamicTexture;
+  private readonly flourishMesh: Mesh;
+  private readonly flourishMat: StandardMaterial;
+  private flourishTimer = 0;
+  onGlamourHit?: () => void;
+
+  private state: BossState = 'chase';
+  private stateTimer = 0;
+  private attackCooldown = 1.4;
+  private contactCooldown = 0;
+  private winceTimer = 0;
+  private jetParticleTimer = 0;
+
+  private currentAttack: BossAttackDef;
+  private attackBag: BossAttackDef[] = [];
+  private telegraphDuration = 0.8;
+  private attackDuration = 0.4;
+  private recoveryDuration = 0.65;
+
+  private hoverHeight = 0;
+  private time = 0;
+  private phaseSwapped = false;
+  private aimAngle = 0;
+  private dashDirX = 0;
+  private dashDirZ = 1;
+  private dashFeintSwitched = false;
+  private ghostTimer = 0;
+  private comboHitsDone = 0;
+  private comboTickTimer = 0;
+  private orbitalLaunchTimer = 0;
+  private orbitalLaunched = 0;
+  private ringsSpawned = 0;
+  private ringTimer = 0;
+
+  private readonly projectiles: Projectile[] = [];
+  private readonly crescents: CrescentWave[] = [];
+  private readonly radials: RadialWave[] = [];
+  private readonly hazards: HazardZone[] = [];
+  private readonly orbitals: Orbital[] = [];
+  private readonly ghosts: GhostFX[] = [];
+  private readonly telegraphs: { mesh: Mesh; mat: StandardMaterial }[] = [];
+
+  private readonly beamRoot: TransformNode;
+  private readonly beamMesh: Mesh;
+  private readonly beamMat: StandardMaterial;
+  private readonly beamTelMesh: Mesh;
+  private readonly beamTelMat: StandardMaterial;
+  private beamAngle = 0;
+  private beamStartAngle = 0;
+  private beamTickTimer = 0;
+
+  private readonly companion: CreatureCompanion;
+  private bannerText = '';
+  private bannerTimer = 0;
+  private deathTimer = 0;
+  private deathThudDone = false;
+  private deathBurstStage = 0;
+
+  constructor(scene: Scene, effects: Effects, audio: AudioManager) {
+    this.scene = scene;
+    this.effects = effects;
+    this.audio = audio;
+
+    this.crescentTex = new Texture(ASSETS.slash.path, scene);
+    this.crescentTex.hasAlpha = true;
+    this.yarnTex = drawYarnTex(scene);
+    this.cupTex = drawStarbucksCup(scene);
+    this.splashTex = drawEspressoSplash(scene);
+    this.dashArrowTex = drawDashArrow(scene);
+    this.brushTex = drawMakeupBrush(scene);
+    this.powderOrbTex = drawPowderOrb(scene);
+
+    this.flourishMat = new StandardMaterial('flourishMat', scene);
+    this.flourishMat.diffuseTexture = this.cupTex;
+    this.flourishMat.emissiveTexture = this.cupTex;
+    this.flourishMat.diffuseColor = Color3.Black();
+    this.flourishMat.emissiveColor = Color3.White();
+    this.flourishMat.disableLighting = true;
+    this.flourishMat.useAlphaFromDiffuseTexture = true;
+    this.flourishMat.backFaceCulling = false;
+    this.flourishMat.transparencyMode = Material.MATERIAL_ALPHATESTANDBLEND;
+    this.flourishMesh = MeshBuilder.CreatePlane('anekimFlourish', { width: 2.9, height: 2.9 }, scene);
+    this.flourishMesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    this.flourishMesh.material = this.flourishMat;
+    this.flourishMesh.setEnabled(false);
+
+    this.currentAttack = this.def.attacks[0];
+
+    this.sprite = new PuppetRig(scene, {
+      name: 'boss',
+      bodyStyle: this.def.body,
+      faceSheetPath: this.def.face,
+      staticFace: this.def.staticFace,
+      bodyWidth: 4.6,
+      bodyHeight: 4.6,
+      headSize: this.def.headSize,
+      headOffsetY: this.def.headOffsetY,
+      shadowRadius: 1.65,
+      emissiveTint: new Color3(0.84, 0.82, 0.8),
+    });
+
+    // Beam rig
+    this.beamRoot = new TransformNode('beamRoot', scene);
+    this.beamMat = effects.createEmissiveMaterial('beamMat', new Color3(1, 0.42, 0.14), 0.45);
+    this.beamMesh = MeshBuilder.CreateCylinder(
+      'energyBeam',
+      { diameter: 1.4, height: 24, tessellation: 12 },
+      scene,
+    );
+    this.beamMesh.rotation.x = Math.PI / 2;
+    this.beamMesh.position.z = 12;
+    this.beamMesh.position.y = 1.3;
+    this.beamMat.backFaceCulling=true;
+    this.beamMesh.material = this.beamMat;
+    this.beamMesh.parent = this.beamRoot;
+    this.beamMesh.setEnabled(false);
+
+    this.beamTelMat = effects.createEmissiveMaterial('beamTelMat', new Color3(1, 0.28, 0.16), 0.5);
+    this.beamTelMesh = MeshBuilder.CreateBox('beamTel', { width: 0.24, height: 0.05, depth: 24 }, scene);
+    this.beamTelMesh.position.z = 12;
+    this.beamTelMesh.position.y = 0.08;
+    this.beamTelMesh.material = this.beamTelMat;
+    this.beamTelMesh.parent = this.beamRoot;
+    this.beamTelMesh.setEnabled(false);
+
+    // Creature companions (Данте / Рагнарёк, Нюся, Маскот 1С)
+    this.companion = new CreatureCompanion(scene, effects);
+    this.companion.onSummon = () => {
+      if (this.def.summonBanner && this.phase === 1) {
+        this.showBanner(this.def.summonBanner, 3.0);
+      }
+    };
+
+    this.configure(BOSS_ROSTER[0], 1.0);
+  }
+
+  private showBanner(text: string, duration = 2.9): void {
+    this.bannerText = text;
+    this.bannerTimer = duration;
+  }
+
+  getEventBanner(): string {
+    return this.bannerTimer > 0 ? this.bannerText : '';
+  }
+
+  configureForLevel(level: LevelConfig, bossDef: BossDefinition): void {
+    this.configure(bossDef, level.hpMult);
+  }
+
+  configure(bossDef: BossDefinition, hpMult = 1): void {
+    this.def = bossDef;
+    this.maxHp = Math.round(bossDef.maxHp * hpMult);
+    this.sprite.setFaceSheet(bossDef.face, Boolean(bossDef.staticFace));
+    this.sprite.setBodyStyle(bossDef.body, bossDef.scale, bossDef.headSize, bossDef.headOffsetY);
+    this.sprite.setAnimProfile(bossDef.id === 'gognitog' ? SPRITE_PROFILES.gognitog : SPRITE_PROFILES.bossDefault);
+    this.sprite.setAfterimageTint(Color3.FromHexString(bossDef.accent));
+    this.companion.configure(bossDef);
+    this.reset();
+  }
+
+  applyPhaseSkipMercy(): void {
+    this.hp = Math.round(this.maxHp * 0.55);
+  }
+
+  getDisplayName(): string {
+    return this.phase === 2 ? this.def.phase2Title : this.def.title;
+  }
+
+  isDead(): boolean {
+    return this.hp <= 0;
+  }
+
+  isTransitioning(): boolean {
+    return this.state === 'phaseTransition';
+  }
+
+  reset(): void {
+    this.clearHazards();
+    this.hp = this.maxHp;
+    this.phase = 1;
+    this.phaseSwapped = false;
+    this.hoverHeight = 0;
+    this.recentDamage = 0;
+    this.recentDamageTimer = 0;
+    this.winceTimer = 0;
+    this.pos.set(BOSS_CONFIG.startPos.x, 0, BOSS_CONFIG.startPos.z);
+
+    this.sprite.setFlyingHeadMode(false);
+    this.sprite.setExtraHeight(0);
+    this.sprite.setManualTilt(0);
+    this.sprite.setAlpha(1);
+    this.sprite.setVisible(true);
+    this.sprite.setPosition(this.pos.x, this.pos.z);
+    this.sprite.setPose('idle');
+    this.sprite.setExpression('angry');
+
+    this.state = 'chase';
+    this.stateTimer = 0;
+    this.attackCooldown = 1.4;
+    this.contactCooldown = 0;
+    this.attackBag = [];
+    this.currentAttack = this.def.attacks[0];
+    this.bannerText = '';
+    this.bannerTimer = 0;
+    this.deathTimer = 0;
+    this.deathThudDone = false;
+    this.deathBurstStage = 0;
+    this.sprite.animator.reset();
+    this.sprite.clearAfterimages();
+    this.companion.reset();
+  }
+
+  private clearTelegraphs(): void {
+    for (const t of this.telegraphs) {
+      t.mesh.dispose();
+      t.mat.dispose();
+    }
+    this.telegraphs.length = 0;
+  }
+
+  clearHazards(): void {
+    this.clearTelegraphs();
+    for (const p of this.projectiles) {
+      p.sprite?.dispose();
+      p.mesh?.dispose();
+      p.mat?.dispose();
+    }
+    this.projectiles.length = 0;
+    for (const c of this.crescents) {
+      c.mesh.dispose();
+      c.mat.dispose();
+    }
+    this.crescents.length = 0;
+    for (const r of this.radials) {
+      r.ring.dispose();
+      r.mat.dispose();
+    }
+    this.radials.length = 0;
+    for (const h of this.hazards) {
+      h.mesh.dispose();
+      h.mat.dispose();
+    }
+    this.hazards.length = 0;
+    for (const o of this.orbitals) {
+      o.mesh.dispose();
+      o.mat.dispose();
+    }
+    this.orbitals.length = 0;
+    for (const g of this.ghosts) {
+      g.mesh.dispose();
+      g.mat.dispose();
+    }
+    this.ghosts.length = 0;
+    this.beamMesh.setEnabled(false);
+    this.beamTelMesh.setEnabled(false);
+    this.flourishMesh.setEnabled(false);
+    this.flourishTimer = 0;
+  }
+
+  takeDamage(amount: number, addShake: (v: number) => void, isHeavy = false, quiet = false): boolean {
+    if (this.isDead()) return false;
+    if (this.state === 'phaseTransition') {
+      this.audio.play('block');
+      return false;
+    }
+    this.hp = Math.max(0, this.hp - amount);
+    this.recentDamage = this.recentDamageTimer > 0 ? this.recentDamage + amount : amount;
+    this.recentDamageTimer = 1.1;
+    this.winceTimer = 0.24;
+
+    this.sprite.flash(new Color3(1, 0.92, 0.78), isHeavy ? 0.16 : 0.1);
+    this.sprite.animator.triggerDamage(-1, isHeavy ? 0.28 : 0.2);
+    this.sprite.animator.triggerImpactShake(isHeavy ? 0.24 : 0.14, isHeavy ? 0.2 : 0.14);
+    this.sprite.triggerSquash(isHeavy ? 1.24 : 1.12, isHeavy ? 0.82 : 0.92, isHeavy ? 0.18 : 0.1);
+    this.sprite.setExpression('wince');
+
+    if (!quiet) {
+      this.effects.spawnBurst(
+        new Vector3(this.pos.x, 1.8 + this.hoverHeight, this.pos.z),
+        new Color4(1, 0.84, 0.35, 1),
+        new Color4(1, 0.32, 0.12, 0.9),
+        isHeavy ? 24 : 14,
+        isHeavy ? 8 : 6.4,
+        isHeavy ? 0.48 : 0.36,
+        0.36,
+      );
+      this.audio.play(isHeavy ? 'heavyHit' : 'lightHit');
+      addShake(isHeavy ? 0.3 : 0.16);
+    } else {
+      this.audio.play('lightHit');
+    }
+
+    if (this.phase === 1 && this.hp > 0 && this.hp <= this.maxHp * BOSS_CONFIG.phase2Threshold) {
+      this.startPhaseTransition(addShake);
+    }
+    return true;
+  }
+
+  private startPhaseTransition(addShake: (v: number) => void): void {
+    this.phase = 2;
+    this.state = 'phaseTransition';
+    this.stateTimer = 0;
+    this.clearHazards();
+    this.attackBag = [];
+    if (this.def.phase2Banner) {
+      this.showBanner(this.def.phase2Banner, 3.2);
+    }
+    this.companion.enterPhase2(this.pos.x, this.pos.z);
+    this.sprite.animator.setState('rage');
+    this.sprite.animator.triggerImpactShake(0.28, 0.4);
+    this.sprite.setExpression('shocked');
+    this.sprite.triggerSquash(1.38, 0.7, 0.45);
+    this.audio.play('phase2');
+    addShake(0.6);
+    this.effects.spawnBurst(
+      new Vector3(this.pos.x, 2.2, this.pos.z),
+      new Color4(1, 0.72, 0.18, 1),
+      new Color4(0.95, 0.18, 0.1, 0.9),
+      38,
+      10,
+      0.65,
+      0.8,
+      -2,
+    );
+  }
+
+  private pickNextAttack(): BossAttackDef {
+    if (this.attackBag.length === 0) {
+      const finale=this.phase===2 && this.def.finale;
+      this.attackBag = finale
+        ? [...finale,this.def.attacks[Math.floor(Math.random()*this.def.attacks.length)]]
+        : [...this.def.attacks].sort(() => Math.random() - 0.5);
+    }
+    return this.attackBag.shift()!;
+  }
+
+  warning():string {
+    return this.state==='telegraph' ? this.currentAttack.name : '';
+  }
+
+  private beginTelegraph(playerPos: Vector3): void {
+    this.currentAttack = this.pickNextAttack();
+    this.state = 'telegraph';
+    this.stateTimer = 0;
+    this.clearTelegraphs();
+    this.sprite.setPose('windup');
+    this.sprite.setExpression('evilGrin');
+    this.sprite.animator.triggerWindup(0.75);
+    this.audio.play('magicAttack');
+
+    const atk = this.currentAttack;
+    const col = new Color3(atk.color[0], atk.color[1], atk.color[2]);
+    this.aimAngle = Math.atan2(playerPos.x - this.pos.x, playerPos.z - this.pos.z);
+
+    if (atk.type === 'beam') {
+      this.telegraphDuration = atk.telegraphTrack + atk.telegraphLock;
+      this.attackDuration = atk.duration;
+      this.recoveryDuration = atk.recovery;
+      this.beamAngle = this.aimAngle;
+      this.beamRoot.position.set(this.pos.x, this.hoverHeight * 0.4, this.pos.z);
+      this.beamTelMesh.setEnabled(true);
+      this.beamMesh.setEnabled(false);
+    } else {
+      this.telegraphDuration = this.phase === 2 ? atk.telegraph * 0.85 : atk.telegraph;
+      this.recoveryDuration = atk.recovery;
+    }
+
+    if (atk.type === 'crescentWave' || atk.type === 'dash') {
+      const isEspresso = atk.type === 'dash' && atk.aesthetic === 'espresso';
+      const len = atk.type === 'dash' ? 9.5 : 11;
+      const w = atk.type === 'crescentWave' ? atk.width : isEspresso ? 2.6 : 1.7;
+      let lane: Mesh;
+      let mat: StandardMaterial;
+      if (isEspresso) {
+        mat = new StandardMaterial('telArrowMat', this.scene);
+        mat.diffuseTexture = this.dashArrowTex;
+        mat.emissiveTexture = this.dashArrowTex;
+        mat.diffuseColor = Color3.Black();
+        mat.emissiveColor = Color3.White();
+        mat.disableLighting = true;
+        mat.useAlphaFromDiffuseTexture = true;
+        mat.backFaceCulling = false;
+        mat.transparencyMode = Material.MATERIAL_ALPHABLEND;
+        lane = MeshBuilder.CreatePlane('telArrow', { width: len, height: w }, this.scene);
+        lane.rotation.x = Math.PI / 2;
+        lane.rotation.y = this.aimAngle - Math.PI / 2;
+      } else {
+        mat = this.effects.createEmissiveMaterial('telLane', col, 0.34);
+        lane = MeshBuilder.CreateBox('telLane', { width: w, height: 0.03, depth: len }, this.scene);
+        lane.rotation.y = this.aimAngle;
+      }
+      lane.position.set(
+        this.pos.x + Math.sin(this.aimAngle) * (len * 0.5),
+        0.07,
+        this.pos.z + Math.cos(this.aimAngle) * (len * 0.5),
+      );
+      lane.material = mat;
+      this.telegraphs.push({ mesh: lane, mat });
+    } else if (atk.type === 'radialWave') {
+      this.landing.copyFrom(atk.fenrir?playerPos:this.pos);
+      if(atk.fenrir){
+        const cp = this.companion.getPosition();
+        this.leapFrom.set(cp.x, 0, cp.z);
+        const dx=this.landing.x-cp.x,dz=this.landing.z-cp.z;
+        const lane=MeshBuilder.CreateBox('leap',{width:.25,height:.04,depth:Math.max(.1,Math.hypot(dx,dz))},this.scene);
+        lane.position.set(cp.x+dx/2,.08,cp.z+dz/2);
+        lane.rotation.y=Math.atan2(dx,dz);
+        const line=this.effects.createEmissiveMaterial('leap',col,.6);
+        lane.material=line;this.telegraphs.push({mesh:lane,mat:line});
+      }
+      const mat = this.effects.createEmissiveMaterial('telRing', col, 0.55);
+      const ring = MeshBuilder.CreateTorus('telRing', { diameter: 6, thickness: 0.22, tessellation: 32 }, this.scene);
+      ring.position.set(this.landing.x, 0.06, this.landing.z);
+      ring.scaling.y = 0.25;
+      ring.material = mat;
+      this.telegraphs.push({ mesh: ring, mat });
+    } else if (atk.type === 'volley') {
+      const cnt = this.phase === 2 ? atk.countP2 : atk.count;
+      for (let i = 0; i < cnt; i++) {
+        const a = this.aimAngle + (i - (cnt - 1) * 0.5) * atk.spreadRad;
+        const mat = this.effects.createEmissiveMaterial('telRay', col, 0.4);
+        const ray = MeshBuilder.CreateBox('telRay', { width: 0.14, height: 0.04, depth: 7.5 }, this.scene);
+        ray.rotation.y = a;
+        ray.position.set(this.pos.x + Math.sin(a) * 3.75, 0.06, this.pos.z + Math.cos(a) * 3.75);
+        ray.material = mat;
+        this.telegraphs.push({ mesh: ray, mat });
+      }
+    } else if (atk.type === 'meleeCombo') {
+      const mat = this.effects.createEmissiveMaterial('telArc', col, 0.35);
+      const disc = MeshBuilder.CreateDisc('telArc', { radius: atk.range * 0.85, tessellation: 24 }, this.scene);
+      disc.rotation.x = Math.PI / 2;
+      disc.position.set(this.pos.x, 0.05, this.pos.z);
+      disc.material = mat;
+      this.telegraphs.push({ mesh: disc, mat });
+    }
+    this.sprite.flash(col, 0.32);
+  }
+
+  private executeAttack(playerPos: Vector3, addShake: (v: number) => void): void {
+    this.clearTelegraphs();
+    this.state = 'attack';
+    this.stateTimer = 0;
+    this.sprite.setExpression('roar');
+    this.sprite.setPose('attack');
+
+    const atk = this.currentAttack;
+    this.sprite.animator.triggerAttack(Math.sin(this.aimAngle), 0.36);
+    if (atk.type === 'dash' || atk.type === 'meleeCombo' || (atk.type === 'volley' && atk.spriteKind === 'statue')) {
+      this.sprite.animator.enableAfterimages(0.38);
+    }
+    const col = new Color3(atk.color[0], atk.color[1], atk.color[2]);
+
+    if (atk.type === 'volley') {
+      const count = this.phase === 2 ? atk.countP2 : atk.count;
+      for (let i = 0; i < count; i++) {
+        const a = this.aimAngle + (i - (count - 1) * 0.5) * atk.spreadRad;
+        let sprite: BillboardSprite | null = null;
+        let mesh: Mesh | null = null;
+        let mat: StandardMaterial | null = null;
+        const kind =
+          atk.spriteKind === 'tangerine' || atk.spriteKind === 'yarn'
+            ? undefined
+            : atk.spriteKind;
+        if (kind === 'powderOrb') {
+          if (i === 0) {
+            this.flourishMat.diffuseTexture = this.brushTex;
+            this.flourishMat.emissiveTexture = this.brushTex;
+            this.flourishMesh.setEnabled(true);
+            this.flourishTimer = 0.85;
+          }
+          mat = new StandardMaterial('powderOrbMat', this.scene);
+          mat.diffuseTexture = this.powderOrbTex;
+          mat.emissiveTexture = this.powderOrbTex;
+          mat.diffuseColor = Color3.Black();
+          mat.emissiveColor = Color3.White();
+          mat.disableLighting = true;
+          mat.useAlphaFromDiffuseTexture = true;
+          mat.backFaceCulling = false;
+          mat.transparencyMode = Material.MATERIAL_ALPHATESTANDBLEND;
+          mesh = MeshBuilder.CreatePlane('powderOrb', { width: 1.55, height: 1.55 }, this.scene);
+          mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
+          mesh.material = mat;
+          mesh.setEnabled(false);
+        } else if (kind) {
+          const index=kind==='tarot'?i%3:0;
+          const key=kind+index;
+          let tex=this.specialTextures.get(key);
+          if(!tex){tex=makeMissile(this.scene,kind,index);this.specialTextures.set(key,tex);}
+          mat=new StandardMaterial(key,this.scene);
+          mat.diffuseTexture=mat.emissiveTexture=tex;
+          mat.diffuseColor=Color3.Black();mat.emissiveColor=Color3.White();
+          mat.disableLighting=true;mat.useAlphaFromDiffuseTexture=true;mat.backFaceCulling=false;
+          mat.transparencyMode=Material.MATERIAL_ALPHATESTANDBLEND;
+          const size=kind==='statue'?2.9:kind==='pill'?1.32:kind==='needle'?2.7:1.75;
+          mesh=MeshBuilder.CreatePlane(key,{width:kind==='needle'?1.16:size,height:size},this.scene);
+          if(kind==='needle'){mesh.rotation.x=Math.PI/2;mesh.rotation.y=a;}
+          else mesh.billboardMode=Mesh.BILLBOARDMODE_ALL;
+          mesh.material=mat;mesh.setEnabled(false);
+        } else if (atk.spriteKind === 'tangerine') {
+          sprite = new BillboardSprite(this.scene, {
+            name: `proj_${Math.random().toString(36).slice(2, 6)}`,
+            asset: ASSETS.tangerine,
+            withShadow: true,
+            shadowRadius: 0.34,
+            emissiveTint: new Color3(0.92, 0.88, 0.82),
+          });
+        } else {
+          mat = new StandardMaterial('yarnMat', this.scene);
+          mat.diffuseTexture = this.yarnTex;
+          mat.emissiveTexture = this.yarnTex;
+          mat.emissiveColor = new Color3(0.9, 0.86, 0.88);
+          mat.diffuseColor = Color3.Black();
+          mat.disableLighting = true;
+          mat.useAlphaFromDiffuseTexture = true;
+          mat.transparencyMode = Material.MATERIAL_ALPHATESTANDBLEND;
+          mesh = MeshBuilder.CreatePlane('yarn', { size: 1.05 }, this.scene);
+          mesh.billboardMode = Mesh.BILLBOARDMODE_Y;
+          mesh.material = mat;
+        }
+        const sx = this.pos.x + Math.sin(a) * 1.1;
+        const sz = this.pos.z + Math.cos(a) * 1.1;
+        sprite?.setPosition(sx, sz, 0.7);
+        mesh?.position.set(sx, 0.7, sz);
+        this.projectiles.push({
+          sprite,
+          mesh,
+          mat,
+          x: sx,
+          z: sz,
+          vx: Math.sin(a) * atk.speed,
+          vz: Math.cos(a) * atk.speed,
+          kind,returns:atk.returns,
+          radius: kind==='statue'?1.05:kind==='needle'?.32:.58,
+          damage: atk.damage,
+          age: -(atk.stagger??0)*i,
+          spin: 0,
+          color: col,
+        });
+      }
+      this.audio.play(atk.spriteKind==='statue'?'heavyHit':atk.spriteKind==='needle'?'miss':atk.spriteKind==='tarot'?'magicAttack':'tangerineShot');
+      this.attackDuration = .25+(atk.stagger??0)*(count-1);
+      addShake(0.14);
+    } else if (atk.type === 'crescentWave') {
+      for (let i = 0; i < atk.waves; i++) {
+        const a = this.aimAngle + (i - (atk.waves - 1) * 0.5) * atk.spreadRad;
+        const dirX = Math.sin(a);
+        const dirZ = Math.cos(a);
+        const mat = new StandardMaterial('crescMat', this.scene);
+        mat.diffuseTexture = this.crescentTex;
+        mat.emissiveTexture = this.crescentTex;
+        mat.emissiveColor = col;
+        mat.diffuseColor = Color3.Black();
+        mat.disableLighting = true;
+        mat.useAlphaFromDiffuseTexture = true;
+        mat.backFaceCulling = false;
+        mat.transparencyMode = Material.MATERIAL_ALPHABLEND;
+        const mesh = MeshBuilder.CreatePlane('cresc', { width: 2.2, height: atk.width }, this.scene);
+        mesh.material = mat;
+        mesh.rotation.x = Math.PI / 2;
+        mesh.rotation.y = a - Math.PI / 2;
+        const sx = this.pos.x + dirX * 1.2;
+        const sz = this.pos.z + dirZ * 1.2;
+        mesh.position.set(sx, 0.55, sz);
+        this.crescents.push({
+          mesh,
+          mat,
+          x: sx,
+          z: sz,
+          dirX,
+          dirZ,
+          speed: atk.speed,
+          width: atk.width,
+          damage: atk.damage,
+          dist: 0,
+          hasHitPlayer: false,
+        });
+      }
+      this.audio.play('shockwave');
+      this.attackDuration = 0.3;
+      addShake(0.24);
+    } else if (atk.type === 'radialWave') {
+      this.ringsSpawned = 0;
+      this.ringTimer = atk.fenrir?.58:0;
+      this.attackDuration = this.ringTimer + atk.rings * 0.48 + 0.15;
+    } else if (atk.type === 'beam') {
+      this.beamStartAngle = this.beamAngle - (this.phase === 2 ? atk.sweepRad * 0.5 : 0);
+      this.beamTickTimer = 0;
+      this.beamTelMesh.setEnabled(false);
+      this.beamMesh.setEnabled(true);
+      this.beamMat.emissiveColor = col;
+      this.audio.play('beam');
+      addShake(0.26);
+    } else if (atk.type === 'hazardZones') {
+      for (let i = 0; i < atk.count; i++) {
+        let hx = playerPos.x;
+        let hz = playerPos.z;
+        let angle = 0;
+        if (atk.shape === 'strip') {
+          angle = this.aimAngle + (i - 1) * 0.35;
+          hx = this.pos.x + Math.sin(angle) * 7.5;
+          hz = this.pos.z + Math.cos(angle) * 7.5;
+        } else if (i > 0) {
+          const ang = (i / atk.count) * Math.PI * 2 + Math.random();
+          hx += Math.cos(ang) * (2.6 + Math.random() * 2.8);
+          hz += Math.sin(ang) * (2.6 + Math.random() * 2.8);
+        }
+        const rm = ARENA_CONFIG.radius - 2.2;
+        const d = Math.hypot(hx, hz);
+        if (d > rm) {
+          hx = (hx / d) * rm;
+          hz = (hz / d) * rm;
+        }
+
+        const mat = new StandardMaterial('hazMat', this.scene);
+        if (atk.shape === 'mayo') {
+          const tex = this.effects.getMayoPuddleTexture();
+          mat.diffuseTexture = tex;
+          mat.emissiveTexture = tex;
+          mat.emissiveColor = new Color3(0.88, 0.84, 0.68);
+          mat.useAlphaFromDiffuseTexture = true;
+          mat.transparencyMode = Material.MATERIAL_ALPHABLEND;
+        } else {
+          mat.emissiveColor = col;
+          mat.alpha = 0.38;
+        }
+        mat.diffuseColor = Color3.Black();
+        mat.disableLighting = true;
+        mat.backFaceCulling = false;
+
+        let mesh: Mesh;
+        if (atk.shape === 'strip') {
+          mesh = MeshBuilder.CreateBox('hazStrip', { width: atk.radius, height: 0.05, depth: 15 }, this.scene);
+          mesh.rotation.y = angle;
+          mesh.position.set(hx, 0.06, hz);
+        } else {
+          mesh = MeshBuilder.CreatePlane('hazPlane', { size: atk.radius * 2 }, this.scene);
+          mesh.rotation.x = Math.PI / 2;
+          mesh.position.set(hx, 0.05, hz);
+        }
+        mesh.material = mat;
+        this.hazards.push({
+          mesh,
+          mat,
+          x: hx,
+          z: hz,
+          radius: atk.radius,
+          length: 15,
+          angle,
+          shape: atk.shape,
+          damage: atk.damage,
+          slowFactor: atk.slowFactor,
+          remaining: atk.duration + (atk.shape === 'strip' ? i*.24 : 0),
+          warmup: atk.shape === 'strip' ? .45+i*.24 : .45,
+          tickTimer: 0,
+        });
+      }
+      this.audio.play('magicAttack');
+      this.attackDuration = 0.35;
+    } else if (atk.type === 'dash') {
+      this.sprite.setPose('dash');
+      this.dashDirX = Math.sin(this.aimAngle);
+      this.dashDirZ = Math.cos(this.aimAngle);
+      this.dashFeintSwitched = false;
+      this.ghostTimer = 0;
+      this.attackDuration = atk.duration + (atk.feint ? 0.22 : 0);
+      if (atk.aesthetic === 'espresso') {
+        this.flourishMat.diffuseTexture = this.cupTex;
+        this.flourishMat.emissiveTexture = this.cupTex;
+        this.flourishMesh.setEnabled(true);
+        this.flourishTimer = atk.duration + 0.35;
+      }
+      this.audio.play('roll');
+    } else if (atk.type === 'meleeCombo') {
+      this.comboHitsDone = 0;
+      this.comboTickTimer = 0;
+      this.attackDuration = atk.hits * 0.28;
+    } else if (atk.type === 'orbitals') {
+      // Divine 26: spawn 26 orbiting particles around TROAKAR!
+      for (let i = 0; i < atk.orbCount; i++) {
+        const a = (i / atk.orbCount) * Math.PI * 2;
+        const mat = this.effects.createEmissiveMaterial('orbMat', col, 0.92);
+        const mesh = MeshBuilder.CreateSphere('orb26', { diameter: 0.42, segments: 6 }, this.scene);
+        mesh.material = mat;
+        const ox = this.pos.x + Math.cos(a) * 3.1;
+        const oz = this.pos.z + Math.sin(a) * 3.1;
+        mesh.position.set(ox, 1.8, oz);
+        this.orbitals.push({
+          mesh,
+          mat,
+          angle: a,
+          launched: false,
+          x: ox,
+          z: oz,
+          vx: 0,
+          vz: 0,
+          speed: atk.speed,
+          damage: atk.damage,
+          age: 0,
+        });
+      }
+      this.orbitalLaunchTimer = 0.35;
+      this.orbitalLaunched = 0;
+      this.attackDuration = 1.6;
+      this.audio.play('magicAttack');
+    }
+  }
+
+  private spawnRadialRing(col: Color3, speed: number, maxRadius: number, damage: number, addShake: (v: number) => void): void {
+    const mat = this.effects.createEmissiveMaterial('radMat', col, 0.85);
+    const ring = MeshBuilder.CreateTorus('radRing', { diameter: 2, thickness: 0.38, tessellation: 40 }, this.scene);
+    const center=this.currentAttack.type==='radialWave' && this.currentAttack.fenrir && this.ringsSpawned===1 ? this.landing : this.pos;
+    ring.position.set(center.x, 0.2, center.z);
+    ring.scaling.set(1, 0.45, 1);
+    ring.material = mat;
+    this.radials.push({
+      ring,
+      mat,
+      ox: center.x,
+      oz: center.z,
+      radius: 1,
+      maxRadius,
+      speed,
+      damage,
+      hasHitPlayer: false,
+    });
+    this.audio.play('shockwave');
+    addShake(0.28);
+  }
+
+  startDeathSequence(addShake: (v: number) => void): void {
+    this.clearHazards();
+    if (!this.companion.startFarewell()) {
+      this.companion.setVisible(false);
+    }
+    this.deathTimer = 0;
+    this.deathThudDone = false;
+    this.deathBurstStage = 0;
+    this.sprite.setPose('hurt');
+    this.sprite.setExpression('ko');
+    this.sprite.flash(new Color3(1, 0.92, 0.65), 0.36);
+    this.sprite.animator.triggerImpactShake(0.34, 0.44);
+    this.effects.spawnBurst(
+      new Vector3(this.pos.x, 1.9 + this.hoverHeight * 0.5, this.pos.z),
+      new Color4(1, 0.85, 0.4, 1),
+      new Color4(1, 0.22, 0.1, 0.9),
+      34,
+      9.2,
+      0.56,
+      0.65,
+      -3,
+    );
+    addShake(0.46);
+  }
+
+  updateDeathSequence(dt: number, addShake: (v: number) => void): boolean {
+    this.deathTimer += dt;
+    this.companion.updateFarewell(dt);
+    if (!this.deathThudDone && this.deathTimer >= 0.44) {
+      this.deathThudDone = true;
+      this.sprite.animator.triggerDeath(1);
+      this.effects.spawnBurst(
+        new Vector3(this.pos.x + 0.5, 0.5, this.pos.z),
+        new Color4(0.95, 0.78, 0.45, 0.9),
+        new Color4(0.35, 0.22, 0.16, 0.6),
+        22,
+        6.5,
+        0.44,
+        0.52,
+        -5,
+      );
+      addShake(0.38);
+    }
+    if (this.deathBurstStage === 0 && this.deathTimer >= 0.95) {
+      this.deathBurstStage = 1;
+      this.effects.spawnBurst(
+        new Vector3(this.pos.x, 1.0, this.pos.z),
+        new Color4(1, 0.9, 0.55, 0.9),
+        new Color4(0.95, 0.3, 0.18, 0.7),
+        26,
+        5.5,
+        0.42,
+        0.8,
+        3.5,
+      );
+    } else if (this.deathBurstStage === 1 && this.deathTimer >= 1.42) {
+      this.deathBurstStage = 2;
+      this.effects.spawnBurst(
+        new Vector3(this.pos.x, 1.3, this.pos.z),
+        new Color4(1, 0.95, 0.72, 0.85),
+        new Color4(0.85, 0.65, 0.3, 0.5),
+        24,
+        4.8,
+        0.38,
+        0.75,
+        4.2,
+      );
+    }
+    if (this.deathTimer > 1.1) {
+      this.sprite.setAlpha(Math.max(0, 1 - (this.deathTimer - 1.1) / 0.85));
+    }
+    this.sprite.updateAnimation(dt, 0, 0, false);
+    if (this.deathTimer >= 2.05) {
+      this.sprite.setVisible(false);
+      return true;
+    }
+    return false;
+  }
+
+  update(dt: number, player: Player, addShake: (v: number) => void): void {
+    this.time += dt;
+    this.recentDamageTimer = Math.max(0, this.recentDamageTimer - dt);
+    this.bannerTimer = Math.max(0, this.bannerTimer - dt);
+    this.contactCooldown = Math.max(0, this.contactCooldown - dt);
+    this.winceTimer = Math.max(0, this.winceTimer - dt);
+    if (this.flourishTimer > 0) {
+      this.flourishTimer = Math.max(0, this.flourishTimer - dt);
+      const side = Math.sin(this.aimAngle) >= 0 ? 1 : -1;
+      this.flourishMesh.position.set(
+        this.pos.x + side * 2.1,
+        2.5 + Math.sin(this.time * 12) * 0.22,
+        this.pos.z - 0.15,
+      );
+      this.flourishMesh.rotation.z = side * (0.28 + Math.sin(this.time * 16) * 0.18);
+      if (this.flourishTimer <= 0) this.flourishMesh.setEnabled(false);
+    }
+
+    this.updateProjectiles(dt, player, addShake);
+    this.companion.update(
+      dt,
+      player,
+      this.pos,
+      this.phase,
+      this.state,
+      this.stateTimer,
+      this.currentAttack,
+      this.leapFrom,
+      this.landing,
+      addShake,
+    );
+
+    if (this.isDead()) {
+      return;
+    }
+
+    // Jet propulsion flame particles beneath GOGNITOG's flying head in Phase 2!
+    if (this.phase === 2 && this.def.jetHeadInP2 && this.state !== 'phaseTransition') {
+      this.jetParticleTimer -= dt;
+      if (this.jetParticleTimer <= 0) {
+        this.jetParticleTimer = 0.08;
+        this.effects.spawnBurst(
+          new Vector3(this.pos.x, 2.0 + this.hoverHeight * 0.45, this.pos.z),
+          new Color4(1.0, 0.88, 0.32, 1),
+          new Color4(1.0, 0.28, 0.08, 0.85),
+          4,
+          3.8,
+          0.38,
+          0.22,
+          -9,
+        );
+      }
+    }
+
+    const toPX = player.pos.x - this.pos.x;
+    const toPZ = player.pos.z - this.pos.z;
+    const distToPlayer = Math.hypot(toPX, toPZ) || 1;
+    const dirToPX = toPX / distToPlayer;
+    const dirToPZ = toPZ / distToPlayer;
+    this.sprite.setFacing(dirToPX);
+
+    let moveRatio = 0;
+    let lateralVel = 0;
+
+    if (this.state === 'phaseTransition') {
+      this.stateTimer += dt;
+      const t = Math.min(1, this.stateTimer / BOSS_CONFIG.phaseTransitionDuration);
+      this.hoverHeight = this.def.jetHeadInP2 ? BOSS_CONFIG.phase2HoverHeight * Math.min(1, t * 1.4) : Math.sin(t*Math.PI)*.42;
+      this.sprite.setExtraHeight(this.hoverHeight);
+      this.sprite.setManualTilt(Math.sin(t * 28) * 0.14);
+
+      if (!this.phaseSwapped && t >= 0.4) {
+        this.phaseSwapped = true;
+        if(this.def.jetHeadInP2)this.sprite.setFlyingHeadMode(true, BODIES.bossHalo, Boolean(this.def.collapseBodyInP2));
+        this.sprite.setExpression('roar');
+        this.sprite.triggerSquash(1.42, 1.42, 0.4);
+        addShake(0.5);
+      }
+      if (this.stateTimer >= BOSS_CONFIG.phaseTransitionDuration) {
+        this.sprite.setManualTilt(0);
+        if(!this.def.jetHeadInP2)this.sprite.setExtraHeight(0);
+        this.state = 'chase';
+        this.attackCooldown = 0.85;
+      }
+    } else if (this.state === 'chase') {
+      const speed = this.phase === 2 ? this.def.moveSpeedP2 : this.def.moveSpeed;
+      let vx = 0;
+      let vz = 0;
+      if (distToPlayer > BOSS_CONFIG.preferredRange) {
+        vx = dirToPX * speed;
+        vz = dirToPZ * speed;
+      } else {
+        const sSign = Math.sin(this.time * 0.9) >= 0 ? 1 : -1;
+        vx = -dirToPZ * speed * 0.6 * sSign;
+        vz = dirToPX * speed * 0.6 * sSign;
+      }
+      this.pos.x += vx * dt;
+      this.pos.z += vz * dt;
+      moveRatio = Math.hypot(vx, vz) / speed;
+      lateralVel = vx;
+      this.sprite.setPose(moveRatio > 0.1 ? 'walk' : 'idle');
+      this.sprite.animator.setState(this.phase === 2 ? 'rage' : moveRatio > 0.1 ? 'move' : 'idle');
+      if (this.winceTimer <= 0) {
+        this.sprite.setExpression(this.phase === 2 ? 'laugh' : 'angry');
+      }
+      this.attackCooldown -= dt;
+      if (this.attackCooldown <= 0) this.beginTelegraph(player.pos);
+    } else if (this.state === 'telegraph') {
+      this.stateTimer += dt;
+      for (const tm of this.telegraphs) {
+        tm.mat.alpha = 0.22 + Math.abs(Math.sin(this.time * 18)) * 0.42;
+      }
+      if (this.currentAttack.type === 'beam') {
+        const atk = this.currentAttack;
+        this.beamRoot.position.set(this.pos.x, this.hoverHeight * 0.4, this.pos.z);
+        if (this.stateTimer < atk.telegraphTrack) {
+          this.beamAngle = Math.atan2(player.pos.x - this.pos.x, player.pos.z - this.pos.z);
+          this.beamTelMat.alpha = 0.45;
+        } else {
+          this.beamTelMat.alpha = 0.72 + Math.sin(this.time * 36) * 0.22;
+        }
+        this.beamRoot.rotation.y = this.beamAngle;
+      }
+      if (this.stateTimer >= this.telegraphDuration) {
+        this.executeAttack(player.pos, addShake);
+      }
+    } else if (this.state === 'attack') {
+      this.stateTimer += dt;
+      const atk = this.currentAttack;
+
+      if (atk.type === 'radialWave') {
+        this.ringTimer -= dt;
+        if (this.ringsSpawned < atk.rings && this.ringTimer <= 0) {
+          this.ringsSpawned += 1;
+          this.ringTimer = 0.48;
+          this.spawnRadialRing(new Color3(atk.color[0], atk.color[1], atk.color[2]), atk.speed, atk.maxRadius, atk.damage, addShake);
+        }
+      } else if (atk.type === 'beam') {
+        const t = Math.min(1, this.stateTimer / this.attackDuration);
+        this.beamAngle = this.beamStartAngle + t * (this.phase === 2 ? atk.sweepRad : 0);
+        this.beamRoot.position.set(this.pos.x, this.hoverHeight * 0.4, this.pos.z);
+        this.beamRoot.rotation.y = this.beamAngle;
+        this.beamTickTimer -= dt;
+        if (this.beamTickTimer <= 0) {
+          this.beamTickTimer = 0.34;
+          const bx = Math.sin(this.beamAngle);
+          const bz = Math.cos(this.beamAngle);
+          const rx = player.pos.x - this.pos.x;
+          const rz = player.pos.z - this.pos.z;
+          const proj = rx * bx + rz * bz;
+          if (proj > 0 && proj < 24 && Math.abs(rx * bz - rz * bx) < atk.width * 0.5 + 0.5) {
+            player.takeDamage(atk.damage, this.pos.x, this.pos.z, addShake);
+          }
+        }
+      } else if (atk.type === 'dash') {
+        if (atk.feint && !this.dashFeintSwitched && this.stateTimer >= 0.16) {
+          this.dashFeintSwitched = true;
+          const a = Math.atan2(player.pos.x - this.pos.x, player.pos.z - this.pos.z);
+          this.dashDirX = Math.sin(a);
+          this.dashDirZ = Math.cos(a);
+          this.audio.play('miss');
+        }
+        this.pos.x += this.dashDirX * atk.speed * dt;
+        this.pos.z += this.dashDirZ * atk.speed * dt;
+        if (atk.leaveGhosts) {
+          this.ghostTimer -= dt;
+          if (this.ghostTimer <= 0 && this.ghosts.length < 3) {
+            this.ghostTimer = 0.09;
+            if (atk.aesthetic === 'espresso') {
+              const gm = new StandardMaterial('splashMat', this.scene);
+              gm.diffuseTexture = this.splashTex;
+              gm.emissiveTexture = this.splashTex;
+              gm.diffuseColor = Color3.Black();
+              gm.emissiveColor = Color3.White();
+              gm.disableLighting = true;
+              gm.useAlphaFromDiffuseTexture = true;
+              gm.backFaceCulling = false;
+              gm.transparencyMode = Material.MATERIAL_ALPHABLEND;
+              const gp = MeshBuilder.CreatePlane('espressoSplash', { width: 4.4, height: 2.2 }, this.scene);
+              gp.rotation.x = Math.PI / 2;
+              gp.rotation.y = Math.atan2(this.dashDirX, this.dashDirZ) - Math.PI / 2;
+              gp.position.set(this.pos.x, 0.55, this.pos.z);
+              gp.material = gm;
+              this.ghosts.push({ mesh: gp, mat: gm, age: 0 });
+            } else {
+              const gm = this.effects.createEmissiveMaterial('ghostMat', new Color3(atk.color[0], atk.color[1], atk.color[2]), 0.46);
+              gm.diffuseTexture=this.sprite.silhouette();
+              gm.useAlphaFromDiffuseTexture=true;
+              gm.transparencyMode=Material.MATERIAL_ALPHABLEND;
+              const ghostSize = 4.6 * this.def.scale * 1.18;
+              const gp = MeshBuilder.CreatePlane('ghost', { width: ghostSize, height: ghostSize }, this.scene);
+              gp.billboardMode = Mesh.BILLBOARDMODE_Y;
+              gp.scaling.x = this.dashDirX >= 0 ? 1 : -1;
+              gp.position.set(this.pos.x, ghostSize * 0.5, this.pos.z);
+              gp.material = gm;
+              this.ghosts.push({ mesh: gp, mat: gm, age: 0 });
+            }
+          }
+        }
+        if (Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) < 2.2) {
+          player.takeDamage(atk.damage, this.pos.x, this.pos.z, addShake);
+        }
+      } else if (atk.type === 'meleeCombo') {
+        this.comboTickTimer -= dt;
+        if (this.comboHitsDone < atk.hits && this.comboTickTimer <= 0) {
+          this.comboHitsDone += 1;
+          this.comboTickTimer = 0.28;
+          this.effects.spawnSlash(this.pos, dirToPX, dirToPZ, atk.range);
+          this.audio.play('miss');
+          if (Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) < atk.range) {
+            player.takeDamage(atk.damage, this.pos.x, this.pos.z, addShake);
+          }
+        }
+      } else if (atk.type === 'orbitals') {
+        this.orbitalLaunchTimer -= dt;
+        if (this.orbitalLaunched < atk.launchCount && this.orbitalLaunchTimer <= 0) {
+          this.orbitalLaunchTimer = 0.16;
+          const orb = this.orbitals.find((o) => !o.launched);
+          if (orb) {
+            orb.launched = true;
+            this.orbitalLaunched += 1;
+            const a = Math.atan2(player.pos.x - orb.x, player.pos.z - orb.z);
+            orb.vx = Math.sin(a) * orb.speed;
+            orb.vz = Math.cos(a) * orb.speed;
+            this.audio.play('tangerineShot');
+          }
+        }
+      }
+
+      if (this.stateTimer >= this.attackDuration) {
+        if (this.currentAttack.type === 'beam') {
+          this.beamMesh.setEnabled(false);
+          this.beamTelMesh.setEnabled(false);
+        }
+        this.state = 'recovery';
+        this.stateTimer = 0;
+        this.sprite.setExpression('smug');
+        this.sprite.setPose('idle');
+      }
+    } else if (this.state === 'recovery') {
+      this.stateTimer += dt;
+      if (this.stateTimer >= this.recoveryDuration) {
+        this.state = 'chase';
+        this.attackCooldown = this.phase === 2 ? BOSS_CONFIG.attackCooldownPhase2 : BOSS_CONFIG.attackCooldownPhase1;
+      }
+    }
+
+    const maxR = ARENA_CONFIG.radius - BOSS_CONFIG.radius;
+    const dCenter = Math.hypot(this.pos.x, this.pos.z);
+    if (dCenter > maxR) {
+      this.pos.x = (this.pos.x / dCenter) * maxR;
+      this.pos.z = (this.pos.z / dCenter) * maxR;
+    }
+
+    if (this.state !== 'phaseTransition' && this.contactCooldown <= 0) {
+      if (Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) < BOSS_CONFIG.radius + 0.55) {
+        const res = player.takeDamage(BOSS_CONFIG.contactDamage, this.pos.x, this.pos.z, addShake);
+        if (res !== 'ignored') this.contactCooldown = BOSS_CONFIG.contactCooldown;
+      }
+    }
+
+    this.sprite.setPosition(this.pos.x, this.pos.z);
+    this.sprite.updateAnimation(dt, moveRatio, lateralVel, this.phase === 2 && !!this.def.jetHeadInP2);
+  }
+
+  private updateProjectiles(dt: number, player: Player, addShake: (v: number) => void): void {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.age += dt;
+      if(p.age<0)continue;
+      if(p.kind && p.mesh && !p.mesh.isEnabled())p.mesh.setEnabled(true);
+      if(p.returns && p.age>=1 && p.age-dt<1){
+        p.vx*=-1;p.vz*=-1;
+        if(p.kind==='needle' && p.mesh)p.mesh.rotation.y+=Math.PI;
+      }
+      p.x += p.vx * dt;
+      p.z += p.vz * dt;
+      p.spin += dt * 10;
+      p.sprite?.setPosition(p.x, p.z, 0.65);
+      p.sprite?.setManualSpin(p.spin);
+      p.sprite?.updateAnimation(dt, 0, 0);
+      const height=p.kind==='statue'?1.42+Math.sin(Math.min(1,p.age)*Math.PI)*1.5:p.kind==='tarot'?1.1:.7;
+      p.mesh?.position.set(p.x,height,p.z);
+      if(p.mesh && p.kind!=='needle')p.mesh.rotation.z=p.kind==='statue'?Math.sin(p.spin*.44)*.31:p.kind==='tarot'?p.spin*.36:p.spin;
+
+      const hit = Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < p.radius + 0.5;
+      const out = p.returns ? p.age>2 : p.age>3 || Math.hypot(p.x,p.z)>ARENA_CONFIG.radius+1.5;
+      if (hit) {
+        const res = player.takeDamage(p.damage, p.x, p.z, addShake);
+        if (res === 'hit') {
+          if (p.kind === 'powderOrb') this.onGlamourHit?.();
+          p.sprite?.dispose();
+          p.mesh?.dispose();
+          p.mat?.dispose();
+          this.projectiles.splice(i, 1);
+          continue;
+        }
+      }
+      if (out) {
+        p.sprite?.dispose();
+        p.mesh?.dispose();
+        p.mat?.dispose();
+        this.projectiles.splice(i, 1);
+      }
+    }
+
+    for (let i = this.crescents.length - 1; i >= 0; i--) {
+      const c = this.crescents[i];
+      const step = c.speed * dt;
+      c.x += c.dirX * step;
+      c.z += c.dirZ * step;
+      c.dist += step;
+      c.mesh.position.set(c.x, 0.55, c.z);
+      c.mat.alpha = Math.max(0, 0.94 * (1 - (c.dist / 18) ** 2));
+      if (!c.hasHitPlayer) {
+        const rx = player.pos.x - c.x;
+        const rz = player.pos.z - c.z;
+        const fwd = rx * c.dirX + rz * c.dirZ;
+        const lat = Math.abs(rx * -c.dirZ + rz * c.dirX);
+        if (Math.abs(fwd) <= 1.0 && lat <= c.width * 0.5) {
+          const res = player.takeDamage(c.damage, c.x, c.z, addShake);
+          if (res === 'hit' || res === 'evaded') c.hasHitPlayer = true;
+        }
+      }
+      if (c.dist >= 18) {
+        c.mesh.dispose();
+        c.mat.dispose();
+        this.crescents.splice(i, 1);
+      }
+    }
+
+    for (let i = this.radials.length - 1; i >= 0; i--) {
+      const r = this.radials[i];
+      r.radius += r.speed * dt;
+      r.ring.scaling.set(r.radius, 0.45, r.radius);
+      r.mat.alpha = Math.max(0, 0.88 * (1 - (r.radius / r.maxRadius) ** 2));
+      if (!r.hasHitPlayer) {
+        const d = Math.hypot(player.pos.x - r.ox, player.pos.z - r.oz);
+        if (Math.abs(d - r.radius) < 0.5) {
+          const res = player.takeDamage(r.damage, r.ox, r.oz, addShake);
+          if (res === 'hit' || res === 'evaded') r.hasHitPlayer = true;
+        }
+      }
+      if (r.radius >= r.maxRadius) {
+        r.ring.dispose();
+        r.mat.dispose();
+        this.radials.splice(i, 1);
+      }
+    }
+
+    for (let i = this.hazards.length - 1; i >= 0; i--) {
+      const h = this.hazards[i];
+      h.remaining -= dt;
+      if(h.shape==='mayo' && h.warmup>0)h.mesh.scaling.setAll(.27+(1-h.warmup/.45)*.34);
+      if (h.warmup > 0) {
+        h.warmup -= dt;
+        h.mat.alpha = 0.22 + Math.abs(Math.sin(this.time * 22)) * 0.35;
+      } else {
+        if(h.shape==='mayo')h.mesh.scaling.setAll(Math.min(1,h.mesh.scaling.x+dt*.48));
+        h.mat.alpha = h.shape === 'mayo' ? Math.min(0.86, h.remaining) : Math.min(0.62, h.remaining * 0.9);
+        let inside = false;
+        if (h.shape === 'strip') {
+          const dx = player.pos.x - h.x;
+          const dz = player.pos.z - h.z;
+          const sx = Math.sin(h.angle);
+          const sz = Math.cos(h.angle);
+          const proj = Math.abs(dx * sx + dz * sz);
+          const perp = Math.abs(dx * sz - dz * sx);
+          inside = proj < h.length * 0.5 && perp < h.radius * 0.5;
+        } else {
+          inside = Math.hypot(player.pos.x - h.x, player.pos.z - h.z) < h.radius * h.mesh.scaling.x * 0.86;
+        }
+        if (inside) {
+          if (h.slowFactor) player.applySlow(h.slowFactor, 0.3);
+          h.tickTimer -= dt;
+          if (h.tickTimer <= 0) {
+            h.tickTimer = 0.55;
+            player.takeDamage(h.damage, h.x, h.z, addShake, true);
+          }
+        }
+      }
+      if (h.remaining <= 0) {
+        h.mesh.dispose();
+        h.mat.dispose();
+        this.hazards.splice(i, 1);
+      }
+    }
+
+    for (let i = this.orbitals.length - 1; i >= 0; i--) {
+      const o = this.orbitals[i];
+      o.age += dt;
+      if (!o.launched) {
+        o.angle += dt * 2.4;
+        o.x = this.pos.x + Math.cos(o.angle) * 3.1;
+        o.z = this.pos.z + Math.sin(o.angle) * 3.1;
+        o.mesh.position.set(o.x, 1.8 + Math.sin(this.time * 5 + i) * 0.25, o.z);
+        if (o.age > 3.2) {
+          o.mesh.dispose();
+          o.mat.dispose();
+          this.orbitals.splice(i, 1);
+        }
+      } else {
+        o.x += o.vx * dt;
+        o.z += o.vz * dt;
+        o.mesh.position.set(o.x, 1.2, o.z);
+        if (Math.hypot(player.pos.x - o.x, player.pos.z - o.z) < 0.72) {
+          player.takeDamage(o.damage, o.x, o.z, addShake);
+          o.mesh.dispose();
+          o.mat.dispose();
+          this.orbitals.splice(i, 1);
+          continue;
+        }
+        if (Math.hypot(o.x, o.z) > ARENA_CONFIG.radius + 2.5) {
+          o.mesh.dispose();
+          o.mat.dispose();
+          this.orbitals.splice(i, 1);
+        }
+      }
+    }
+
+    for (let i = this.ghosts.length - 1; i >= 0; i--) {
+      const g = this.ghosts[i];
+      g.age += dt;
+      g.mat.alpha = Math.max(0, 0.48 * (1 - g.age / 0.35));
+      if (g.age >= 0.35) {
+        g.mesh.dispose();
+        g.mat.dispose();
+        this.ghosts.splice(i, 1);
+      }
+    }
+  }
+
+  dispose(): void {
+    this.clearHazards();
+    this.crescentTex.dispose();
+    this.yarnTex.dispose();
+    this.cupTex.dispose();
+    this.splashTex.dispose();
+    this.dashArrowTex.dispose();
+    this.brushTex.dispose();
+    this.powderOrbTex.dispose();
+    this.flourishMesh.dispose();
+    this.flourishMat.dispose();
+    for(const tex of this.specialTextures.values())tex.dispose();
+    this.beamMesh.dispose();
+    this.beamMat.dispose();
+    this.beamTelMesh.dispose();
+    this.beamTelMat.dispose();
+    this.beamRoot.dispose();
+    this.companion.dispose();
+    this.sprite.dispose();
+  }
+}

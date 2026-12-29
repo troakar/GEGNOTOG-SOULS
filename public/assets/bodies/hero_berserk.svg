@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="coat" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4c2c2c"/>
+      <stop offset="100%" stop-color="#221214"/>
+    </linearGradient>
+    <linearGradient id="fur" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f0e8d4"/>
+      <stop offset="100%" stop-color="#9e9078"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f4cf6d"/>
+      <stop offset="100%" stop-color="#8b5e1d"/>
+    </linearGradient>
+    <linearGradient id="axeMetal" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d2dae4"/>
+      <stop offset="60%" stop-color="#697382"/>
+      <stop offset="100%" stop-color="#2c333d"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Heavy battle axe held diagonally -->
+  <g transform="rotate(24 378 270)">
+    <rect x="380" y="34" width="16" height="400" rx="6" fill="#4f3320" stroke="#1b0f08" stroke-width="4.5"/>
+    <path d="M396 66 Q470 50 486 124 Q456 178 396 154 Z" fill="url(#axeMetal)" stroke="#161b22" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M380 86 Q348 80 342 114 Q354 140 380 132 Z" fill="url(#axeMetal)" stroke="#161b22" stroke-width="4.5" stroke-linejoin="round"/>
+    <rect x="372" y="96" width="32" height="24" rx="4" fill="url(#gold)" stroke="#2e1e0a" stroke-width="4"/>
+  </g>
+
+  <!-- Heavy winter fur-trimmed war coat -->
+  <path d="M164 178 L348 178 L378 454 L134 454 Z" fill="url(#coat)" stroke="#12080a" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M134 436 L378 436 L382 464 L130 464 Z" fill="url(#fur)" stroke="#3d3428" stroke-width="4"/>
+
+  <!-- Boots -->
+  <path d="M188 458 L244 458 L244 492 Q206 498 174 488 Z" fill="#1e1718" stroke="#0b0809" stroke-width="5"/>
+  <path d="M268 458 L324 458 L338 488 Q306 498 268 492 Z" fill="#1e1718" stroke="#0b0809" stroke-width="5"/>
+
+  <!-- Massive arms -->
+  <path d="M160 198 L112 300 L148 318 L194 232 Z" fill="url(#coat)" stroke="#12080a" stroke-width="5.5" stroke-linejoin="round"/>
+  <path d="M352 198 L398 298 L364 316 L318 232 Z" fill="url(#coat)" stroke="#12080a" stroke-width="5.5" stroke-linejoin="round"/>
+  <ellipse cx="128" cy="312" rx="22" ry="18" fill="#503a32" stroke="#180e0a" stroke-width="4.5"/>
+  <ellipse cx="384" cy="310" rx="22" ry="18" fill="#503a32" stroke="#180e0a" stroke-width="4.5"/>
+
+  <!-- Fur chest harness & golden chains -->
+  <path d="M172 194 L340 194 L322 320 L190 320 Z" fill="#3b2626" stroke="#12080a" stroke-width="5"/>
+  <path d="M182 224 Q256 266 330 224" fill="none" stroke="url(#gold)" stroke-width="10" stroke-linecap="round"/>
+  <path d="M192 252 Q256 298 320 252" fill="none" stroke="url(#gold)" stroke-width="8" stroke-linecap="round"/>
+  <rect x="184" y="300" width="144" height="28" rx="4" fill="#2c1d1a" stroke="#12080a" stroke-width="4"/>
+  <circle cx="256" cy="314" r="18" fill="url(#gold)" stroke="#2e1e0a" stroke-width="4.5"/>
+
+  <!-- Oversized fur collar -->
+  <path d="M126 218 Q138 156 256 164 Q374 156 386 218 Q340 242 256 226 Q172 242 126 218 Z" fill="url(#fur)" stroke="#3d3428" stroke-width="5" stroke-linejoin="round"/>
+  <rect x="228" y="138" width="56" height="36" rx="10" fill="#3b2626" stroke="#12080a" stroke-width="4"/>
+</svg>

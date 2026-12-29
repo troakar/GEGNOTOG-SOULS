@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a8b4c4"/>
+      <stop offset="48%" stop-color="#5a6576"/>
+      <stop offset="100%" stop-color="#2c333f"/>
+    </linearGradient>
+    <linearGradient id="steelLight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#d2dbe6"/>
+      <stop offset="100%" stop-color="#6b7788"/>
+    </linearGradient>
+    <linearGradient id="scarf" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d63834"/>
+      <stop offset="100%" stop-color="#6e1418"/>
+    </linearGradient>
+    <linearGradient id="cape" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3a404f"/>
+      <stop offset="100%" stop-color="#171a22"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f2d178"/>
+      <stop offset="100%" stop-color="#8c6323"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8090a4"/>
+      <stop offset="45%" stop-color="#f2f6fb"/>
+      <stop offset="55%" stop-color="#c3cedc"/>
+      <stop offset="100%" stop-color="#4e5968"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Flowing dark cloak -->
+  <path d="M168 182 L344 182 L386 456 Q256 482 126 456 Z" fill="url(#cape)" stroke="#0d0f14" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M188 188 L324 188 L352 444 Q256 462 160 444 Z" fill="#232834" opacity="0.7"/>
+
+  <!-- Flowing crimson scarf tails -->
+  <path d="M196 178 Q128 212 92 276 L128 294 Q158 242 214 198 Z" fill="url(#scarf)" stroke="#2b080a" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M210 190 Q154 244 134 318 L166 324 Q182 268 232 206 Z" fill="#9c1f22" stroke="#2b080a" stroke-width="4" stroke-linejoin="round"/>
+
+  <!-- Greatsword (right hand, angled heroically) -->
+  <g transform="rotate(19 380 280)">
+    <polygon points="392,24 414,48 408,284 376,284 370,48" fill="url(#blade)" stroke="#1a1f28" stroke-width="5" stroke-linejoin="round"/>
+    <line x1="392" y1="36" x2="392" y2="278" stroke="#536072" stroke-width="3"/>
+    <rect x="342" y="280" width="100" height="16" rx="5" fill="url(#gold)" stroke="#2e1e0a" stroke-width="4"/>
+    <circle cx="342" cy="288" r="7" fill="url(#gold)" stroke="#2e1e0a" stroke-width="3"/>
+    <circle cx="442" cy="288" r="7" fill="url(#gold)" stroke="#2e1e0a" stroke-width="3"/>
+    <rect x="382" y="296" width="20" height="58" rx="4" fill="#4a2b1c" stroke="#1d100a" stroke-width="4"/>
+    <circle cx="392" cy="360" r="11" fill="url(#gold)" stroke="#2e1e0a" stroke-width="4"/>
+  </g>
+
+  <!-- Legs & armored greaves -->
+  <path d="M196 346 L246 346 L242 468 L184 468 Z" fill="url(#steel)" stroke="#12161e" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M266 346 L316 346 L328 468 L270 468 Z" fill="url(#steel)" stroke="#12161e" stroke-width="5" stroke-linejoin="round"/>
+  <!-- Knee guards -->
+  <ellipse cx="217" cy="404" rx="22" ry="15" fill="url(#steelLight)" stroke="#12161e" stroke-width="4"/>
+  <ellipse cx="295" cy="404" rx="22" ry="15" fill="url(#steelLight)" stroke="#12161e" stroke-width="4"/>
+  <!-- Boots -->
+  <path d="M178 462 L244 462 L246 492 Q208 498 168 488 Z" fill="#232024" stroke="#0d0b0d" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M268 462 L334 462 L344 488 Q304 498 266 492 Z" fill="#232024" stroke="#0d0b0d" stroke-width="5" stroke-linejoin="round"/>
+
+  <!-- Left arm & gauntlet -->
+  <path d="M158 206 L124 294 L152 308 L188 228 Z" fill="url(#steel)" stroke="#12161e" stroke-width="5" stroke-linejoin="round"/>
+  <ellipse cx="136" cy="306" rx="18" ry="16" fill="url(#steelLight)" stroke="#12161e" stroke-width="4"/>
+
+  <!-- Right arm & gauntlet -->
+  <path d="M354 206 L388 292 L360 306 L324 228 Z" fill="url(#steel)" stroke="#12161e" stroke-width="5" stroke-linejoin="round"/>
+  <ellipse cx="376" cy="304" rx="18" ry="16" fill="url(#steelLight)" stroke="#12161e" stroke-width="4"/>
+
+  <!-- Armored waist tassets -->
+  <path d="M188 308 L324 308 L334 374 L276 364 L256 382 L236 364 L178 374 Z" fill="#3b4352" stroke="#12161e" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M228 310 L284 310 L276 382 L256 398 L236 382 Z" fill="url(#scarf)" stroke="#2b080a" stroke-width="4" stroke-linejoin="round"/>
+
+  <!-- Chestplate -->
+  <path d="M178 182 L334 182 L318 312 L194 312 Z" fill="url(#steel)" stroke="#12161e" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M204 196 L308 196 L296 292 L216 292 Z" fill="url(#steelLight)" stroke="#2d3442" stroke-width="4" stroke-linejoin="round"/>
+  <!-- Gold chest trim -->
+  <path d="M256 202 L276 232 L256 276 L236 232 Z" fill="url(#gold)" stroke="#2e1e0a" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M190 296 L322 296 L322 318 L190 318 Z" fill="#4f331f" stroke="#1e120a" stroke-width="4"/>
+  <rect x="236" y="290" width="40" height="32" rx="4" fill="url(#gold)" stroke="#2e1e0a" stroke-width="4"/>
+
+  <!-- Heavy Pauldrons -->
+  <path d="M132 222 Q132 162 198 164 L208 214 Q166 226 132 222 Z" fill="url(#steelLight)" stroke="#12161e" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M380 222 Q380 162 314 164 L304 214 Q346 226 380 222 Z" fill="url(#steelLight)" stroke="#12161e" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M140 202 Q162 174 196 176" fill="none" stroke="url(#gold)" stroke-width="5" stroke-linecap="round"/>
+  <path d="M372 202 Q350 174 316 176" fill="none" stroke="url(#gold)" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Neck & crimson scarf collar (head anchor sits right above y=166) -->
+  <rect x="230" y="138" width="52" height="36" rx="10" fill="#2c3240" stroke="#12161e" stroke-width="4"/>
+  <ellipse cx="256" cy="176" rx="64" ry="22" fill="url(#scarf)" stroke="#2b080a" stroke-width="5"/>
+  <path d="M204 174 Q256 198 308 174" fill="none" stroke="#f05d56" stroke-width="4" opacity="0.6"/>
+</svg>

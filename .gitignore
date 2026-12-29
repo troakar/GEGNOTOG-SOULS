@@ -1,0 +1,14 @@
+node_modules
+dist
+.DS_Store
+*.local
+build-check.log
+intro.jpg
+museum.jpg
+net.jpg
+net2.jpg
+park.jpg
+zoom.jpg
+Gemini_Generated_Image_*.jpeg
+спрайты/
+Новая папка/
