@@ -80,6 +80,7 @@ export class PuppetRig {
   private readonly bodyPlane: Mesh;
   private readonly bodyMat: StandardMaterial;
   private bodyTex: Texture;
+  private walkTex: Texture;
   readonly atlas = new FighterAtlas();
 
   private readonly headPlane: Mesh;
@@ -152,6 +153,7 @@ export class PuppetRig {
     this.animGroup.parent = this.billboard;
 
     this.bodyTex = loadSheet(scene, costumes[this.style.outfit]);
+    this.walkTex = loadSheet(scene, costumes[this.style.outfit] + '_walk');
     selectCell(this.bodyTex, this.atlas.frame, 4);
     this.bodyMat = new StandardMaterial(`${options.name}_body_mat`, scene);
     this.bodyMat.diffuseTexture = this.bodyTex;
@@ -226,9 +228,12 @@ export class PuppetRig {
   setBodyStyle(style: BodyStyleConfig, scale?: number, headSize?: number, headOffsetY?: number): void {
     if (costumes[style.outfit] !== costumes[this.style.outfit]) {
       const old = this.bodyTex;
+      const oldWalk = this.walkTex;
       this.bodyTex = loadSheet(this.scene, costumes[style.outfit]);
+      this.walkTex = loadSheet(this.scene, costumes[style.outfit] + '_walk');
       this.bodyMat.diffuseTexture = this.bodyMat.emissiveTexture = this.bodyTex;
       old.dispose();
+      oldWalk.dispose();
     }
     this.style = style;
     if (scale !== undefined) {
@@ -246,6 +251,7 @@ export class PuppetRig {
     }
     this.pose = 'idle';
     this.atlas.reset();
+    this.bodyMat.diffuseTexture = this.bodyMat.emissiveTexture = this.bodyTex;
     selectCell(this.bodyTex, this.atlas.frame, 4);
   }
 
@@ -281,7 +287,7 @@ export class PuppetRig {
     this.headTex.vOffset = 1 - (row + 1) * 0.25;
   }
 
-  silhouette(): Texture { return this.bodyTex; }
+  silhouette(): Texture { return this.bodyMat.diffuseTexture as Texture; }
 
   setAnimProfile(profile: SpriteAnimProfile): void {
     this.animator.setProfile(profile);
@@ -302,7 +308,7 @@ export class PuppetRig {
   emitAfterimage(tint?: Color3, lifetime = 0.22): void {
     const col = tint ?? this.afterimageTint;
     const isFlying = this.flyingHeadMode;
-    const tex = isFlying ? this.headTex : this.bodyTex;
+    const tex = isFlying ? this.headTex : this.silhouette();
     const scaleY = Math.abs(this.bodyPlane.scaling.y) * 1.18;
     const w = isFlying ? this.baseHeadSize * 1.62 * 1.18 : this.bodyWidth * scaleY;
     const h = isFlying ? this.baseHeadSize * 1.62 * 1.18 : this.bodyHeight * scaleY;
@@ -318,7 +324,7 @@ export class PuppetRig {
       new Vector3(this.root.position.x, py, this.root.position.z),
       w,
       h,
-      isFlying ? 1 : this.facingSign,
+      isFlying ? 1 : Math.sign(this.bodyPlane.scaling.x),
       1,
       this.animGroup.rotation.z,
       col,
@@ -336,7 +342,10 @@ export class PuppetRig {
   setFlyingHeadMode(enabled: boolean, haloSvgPath?: string, collapseBody = false): void {
     this.flyingHeadMode = enabled;
     this.bodyPlane.setEnabled(!enabled);
-    if (enabled && collapseBody) selectCell(this.bodyTex, 15, 4);
+    if (enabled && collapseBody) {
+      this.bodyMat.diffuseTexture = this.bodyMat.emissiveTexture = this.bodyTex;
+      selectCell(this.bodyTex, 15, 4);
+    }
 
     if (enabled && collapseBody) {
       if (!this.collapsedBodyPlane) {
@@ -484,15 +493,23 @@ export class PuppetRig {
       this.extraHeight + (down ? Math.max(0, out.offsetY - 1.15) : out.offsetY), dying ? -0.35 : 0);
     this.animGroup.scaling.set(sx * out.scaleX * 1.18, sy * out.scaleY * 1.18, 1);
     this.animGroup.rotation.z = down ? 0 : (out.rotationZ + this.manualTilt) * boost;
-    const sign = this.facingSign;
+    const depth = this.atlas.depthWalk && !this.flyingHeadMode;
+    // The front/back sheets are not mirrored, including asymmetric clothing.
+    const sign = depth ? 1 : this.facingSign;
     this.bodyPlane.scaling.x = sign * this.bodyPlane.scaling.y;
-    if (!this.flyingHeadMode) selectCell(this.bodyTex, frame, 4);
+    const visibleBody = this.flyingHeadMode ? this.silhouette() : depth ? this.walkTex : this.bodyTex;
+    if (!this.flyingHeadMode) {
+      selectCell(visibleBody, depth ? frame - 16 : frame, 4, depth ? 2 : 4);
+      if (this.bodyMat.diffuseTexture !== visibleBody) {
+        this.bodyMat.diffuseTexture = this.bodyMat.emissiveTexture = visibleBody;
+      }
+    }
     if (this.isHero) selectCell(this.headTex, this.atlas.mask, 3);
 
     // Expressions can change while the actor looks away. Keep the front
     // sheet live and swap both material channels when the actor turns.
     const rear = !this.flyingHeadMode && this.rearTex &&
-      this.atlas.selectRear(this.rearTex, this.style.outfit, sign) ? this.rearTex : null;
+      this.atlas.selectRear(this.rearTex, this.style.outfit, this.facingSign) ? this.rearTex : null;
     const visibleHead = rear ?? this.headTex;
     const matriarch = this.style.outfit === 'matriarch';
     if (matriarch && !rear) {
@@ -556,17 +573,17 @@ export class PuppetRig {
       const t = Math.max(out.flashMix, this.flashTimer / this.flashDuration);
       Color3.LerpToRef(this.baseEmissive, this.flashColor, t * 0.78, this.bodyMat.emissiveColor);
       Color3.LerpToRef(this.headBaseEmissive, this.flashColor, t * 0.65, this.headMat.emissiveColor);
-      this.bodyMat.emissiveTexture = t > 0.65 ? null : this.bodyTex;
+      this.bodyMat.emissiveTexture = t > 0.65 ? null : visibleBody;
       this.headMat.emissiveTexture = t > 0.75 ? null : visibleHead;
     } else if (out.flashMix > 0.01) {
       Color3.LerpToRef(this.baseEmissive, new Color3(1, 0.92, 0.78), Math.min(1, out.flashMix * 0.7), this.bodyMat.emissiveColor);
       Color3.LerpToRef(this.headBaseEmissive, new Color3(1, 0.92, 0.78), Math.min(1, out.flashMix * 0.6), this.headMat.emissiveColor);
-      if (!this.bodyMat.emissiveTexture) this.bodyMat.emissiveTexture = this.bodyTex;
+      if (!this.bodyMat.emissiveTexture) this.bodyMat.emissiveTexture = visibleBody;
       if (!this.headMat.emissiveTexture) this.headMat.emissiveTexture = visibleHead;
     } else {
       this.bodyMat.emissiveColor.copyFrom(this.baseEmissive);
       this.headMat.emissiveColor.copyFrom(this.headBaseEmissive);
-      if (!this.bodyMat.emissiveTexture) this.bodyMat.emissiveTexture = this.bodyTex;
+      if (!this.bodyMat.emissiveTexture) this.bodyMat.emissiveTexture = visibleBody;
       if (!this.headMat.emissiveTexture) this.headMat.emissiveTexture = visibleHead;
     }
   }
@@ -574,6 +591,7 @@ export class PuppetRig {
   dispose(): void {
     this.afterimages.dispose();
     this.bodyTex.dispose();
+    this.walkTex.dispose();
     this.bodyMat.dispose();
     this.bodyPlane.dispose();
     this.rearTex?.dispose();
