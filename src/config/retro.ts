@@ -3,7 +3,7 @@
  * Balanced for crisp, readable character faces while preserving retro texture.
  */
 export const RETRO_DEFAULTS = {
-  enabled: true,
+  enabled: false,
   vertexJitter: true,
   adaptiveResolution: true,
 

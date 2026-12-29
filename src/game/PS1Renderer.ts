@@ -12,7 +12,7 @@ import {
 } from '@babylonjs/core';
 import { RETRO_DEFAULTS, type RetroSettings } from '../config/retro';
 
-const STORAGE_RETRO_KEY = 'gognitog_retro_settings';
+const STORAGE_RETRO_KEY = 'gognitog_retro_settings_v2';
 
 Effect.ShadersStore['ps1RetroFragmentShader'] = `
 precision highp float;
@@ -21,6 +21,7 @@ uniform sampler2D textureSampler;
 uniform vec2 uScreenSize;
 uniform float uColorLevels;
 uniform float uDitherStrength;
+uniform float uChroma;
 uniform vec3 grade;
 uniform float quality;
 vec3 bright(vec2 d) {
@@ -52,6 +53,14 @@ float bayer4x4(vec2 pos) {
 
 void main(void) {
   vec4 color = texture2D(textureSampler, vUV);
+  if (uChroma > 0.0008) {
+    vec2 p = vUV - 0.5;
+    float d = length(p);
+    vec2 dir = d > 0.0001 ? p / d : vec2(0.0);
+    vec2 off = dir * uChroma * (0.42 + d * 1.35);
+    color.r = texture2D(textureSampler, clamp(vUV + off, 0.001, 0.999)).r;
+    color.b = texture2D(textureSampler, clamp(vUV - off, 0.001, 0.999)).b;
+  }
   if(quality>0.){
     vec3 bloom=bright(vec2(2.,2.))+bright(vec2(-2.,2.))+bright(vec2(2.,-2.))+bright(vec2(-2.,-2.));
     vec3 hdr=color.rgb*grade*1.22+bloom*.125;
@@ -178,7 +187,13 @@ export class PS1Renderer {
   private settings: RetroSettings;
   private grade = Color3.White();
   private quality = 1;
+  private chroma = 0;
   onSlow?: () => void;
+
+  /** Trigger radial chromatic aberration pulse on heavy attacks, beams, slams & parries! */
+  addChroma(amount: number): void {
+    this.chroma = Math.min(0.055, Math.max(this.chroma, amount));
+  }
 
   setAtmosphere(grade: string, quality: number) {
     this.grade=Color3.FromHexString(grade);
@@ -241,33 +256,29 @@ export class PS1Renderer {
       p.enabled = this.settings.enabled && this.settings.vertexJitter;
     }
 
-    if (this.settings.enabled || this.quality>0) {
-      if (!this.postProcess) {
-        this.postProcess = new PostProcess(
-          'ps1Retro',
-          'ps1Retro',
-          ['grade','quality','uScreenSize', 'uColorLevels', 'uDitherStrength'],
-          null,
-          1.0,
-          this.camera,
-          Texture.NEAREST_SAMPLINGMODE,
-          this.engine,
+    if (!this.postProcess) {
+      this.postProcess = new PostProcess(
+        'ps1Retro',
+        'ps1Retro',
+        ['grade', 'quality', 'uScreenSize', 'uColorLevels', 'uDitherStrength', 'uChroma'],
+        null,
+        1.0,
+        this.camera,
+        Texture.BILINEAR_SAMPLINGMODE,
+        this.engine,
+      );
+      this.postProcess.onApply = (effect) => {
+        effect.setFloat2(
+          'uScreenSize',
+          Math.max(1, this.engine.getRenderWidth()),
+          Math.max(1, this.engine.getRenderHeight()),
         );
-        this.postProcess.onApply = (effect) => {
-          effect.setFloat2(
-            'uScreenSize',
-            Math.max(1, this.engine.getRenderWidth()),
-            Math.max(1, this.engine.getRenderHeight()),
-          );
-          effect.setColor3('grade',this.grade);
-          effect.setFloat('quality',this.quality);
-          effect.setFloat('uColorLevels', this.settings.enabled ? RETRO_DEFAULTS.colorLevels : 0);
-          effect.setFloat('uDitherStrength', RETRO_DEFAULTS.ditherStrength);
-        };
-      }
-    } else if (this.postProcess) {
-      this.postProcess.dispose(this.camera);
-      this.postProcess = null;
+        effect.setColor3('grade', this.grade);
+        effect.setFloat('quality', this.quality);
+        effect.setFloat('uColorLevels', this.settings.enabled ? RETRO_DEFAULTS.colorLevels : 0);
+        effect.setFloat('uDitherStrength', RETRO_DEFAULTS.ditherStrength);
+        effect.setFloat('uChroma', this.chroma);
+      };
     }
   }
 
@@ -285,6 +296,10 @@ export class PS1Renderer {
   }
 
   update(dt: number): void {
+    if (this.chroma > 0.0005) {
+      this.chroma *= Math.exp(-8.5 * dt);
+      if (this.chroma < 0.0005) this.chroma = 0;
+    }
     if (!this.settings.adaptiveResolution) return;
     this.sampleTimer += dt;
     if (this.sampleTimer < 1.5) return;

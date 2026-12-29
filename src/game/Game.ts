@@ -308,7 +308,12 @@ export class Game {
       } else {
         this.runElapsedSec += dt;
         if (this.glamourTimer > 0) this.glamourTimer = Math.max(0, this.glamourTimer - dt);
-        const shakeFn = (amt: number) => this.arena.addShake(amt);
+        const shakeFn = (amt: number) => {
+          this.arena.addShake(amt);
+          if (amt >= 0.22) {
+            this.ps1.addChroma(Math.min(0.048, amt * 0.068));
+          }
+        };
         this.player.update(dt, inp, this.boss.pos, shakeFn);
         this.boss.update(dt, this.player, shakeFn);
         this.input.setWeaponVisual(this.player.weapon);
@@ -352,6 +357,7 @@ export class Game {
           if (deflected) {
             this.hitstopTimer = Math.max(this.hitstopTimer, 0.028);
             this.arena.addImpactKick(hitCenter.x - this.player.pos.x, hitCenter.z - this.player.pos.z, 0.32, 0.04);
+            this.ps1.addChroma(0.018);
           }
           const dist = Math.hypot(hitCenter.x - this.boss.pos.x, hitCenter.z - this.boss.pos.z);
           if (dist <= BOSS_CONFIG.radius + PLAYER_CONFIG.attackRange * 0.48) {
@@ -362,6 +368,7 @@ export class Game {
               this.boss.applyKnockback(this.player.pos.x, this.player.pos.z, isHeavy ? 9.5 : 5.2);
               this.arena.addImpactKick(kbDirX, kbDirZ, isHeavy ? 0.72 : 0.32, isHeavy ? 0.08 : 0.035);
               if (isHeavy) {
+                this.ps1.addChroma(0.028);
                 this.effects.spawnGroundShockwave(this.boss.pos.x, this.boss.pos.z, Color3.FromHexString('#ff9c3b'), 5.2, 0.34, false);
               }
               this.hitstopTimer = isHeavy
