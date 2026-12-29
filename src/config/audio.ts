@@ -195,7 +195,7 @@ export const AUDIO_CONFIG = {
     },
   } satisfies Record<SfxEvent, SfxEntryConfig>,
 
-  // User-uploaded tracks streamed through the 12-bit old-phone lo-fi Web Audio DSP chain
+  // User-uploaded tracks pre-mastered offline (-6dB bass / +6.5dB crunch EQ, mono 22050 Hz 32k)
   music: {
     title: assetPath('assets/audio/music/title.mp3'),
     battle: assetPath('assets/audio/music/battle.mp3'),
@@ -209,6 +209,9 @@ export const AUDIO_CONFIG = {
     assetPath('assets/audio/music/track_1.mp3'),
     assetPath('assets/audio/music/track_2.mp3'),
     assetPath('assets/audio/music/track_3.mp3'),
+    assetPath('assets/audio/music/track_4.mp3'),
+    assetPath('assets/audio/music/track_5.mp3'),
+    assetPath('assets/audio/music/track_6.mp3'),
     assetPath('assets/audio/music/deathbyromy.mp3'),
   ],
 
