@@ -34,15 +34,15 @@ export class CreatureCompanion {
   private readonly animator: SpriteAnimator;
   private readonly afterimages: AfterimageTrail;
 
-  private readonly texDante: Texture;
-  private readonly texRagnarok: Texture;
-  private readonly texNyusya: Texture;
-  private readonly texMascot1c: Texture;
+  private texDante: Texture | null = null;
+  private texRagnarok: Texture | null = null;
+  private texNyusya: Texture | null = null;
+  private texMascot1c: Texture | null = null;
 
   private kind: CompanionKind = 'none';
   private baseWidth = 2.6;
   private baseHeight = 2.3;
-  private currentTex: Texture;
+  private currentTex: Texture | null = null;
   private afterimageTint = new Color3(0.4, 0.9, 1.0);
 
   private x = 0;
@@ -79,19 +79,7 @@ export class CreatureCompanion {
     this.scene = scene;
     this.effects = effects;
 
-    this.texDante = new Texture(CREATURES.dante, scene);
-    this.texDante.hasAlpha = true;
-    this.texRagnarok = new Texture(CREATURES.danteRagnarok, scene);
-    this.texRagnarok.hasAlpha = true;
-    this.texNyusya = new Texture(CREATURES.nyusya, scene);
-    this.texNyusya.hasAlpha = true;
-    this.texMascot1c = new Texture(CREATURES.mascot1c, scene);
-    this.texMascot1c.hasAlpha = true;
-
-    this.currentTex = this.texDante;
     this.mat = new StandardMaterial('companion_mat', scene);
-    this.mat.diffuseTexture = this.currentTex;
-    this.mat.emissiveTexture = this.currentTex;
     this.mat.diffuseColor = Color3.Black();
     this.mat.emissiveColor = new Color3(0.92, 0.92, 0.94);
     this.mat.specularColor = Color3.Black();
@@ -111,6 +99,35 @@ export class CreatureCompanion {
     this.afterimages = new AfterimageTrail(3);
   }
 
+  private getTex(which: 'dante' | 'ragnarok' | 'nyusya' | 'mascot1c'): Texture {
+    if (which === 'dante') {
+      if (!this.texDante) {
+        this.texDante = new Texture(CREATURES.dante, this.scene);
+        this.texDante.hasAlpha = true;
+      }
+      return this.texDante;
+    }
+    if (which === 'ragnarok') {
+      if (!this.texRagnarok) {
+        this.texRagnarok = new Texture(CREATURES.danteRagnarok, this.scene);
+        this.texRagnarok.hasAlpha = true;
+      }
+      return this.texRagnarok;
+    }
+    if (which === 'nyusya') {
+      if (!this.texNyusya) {
+        this.texNyusya = new Texture(CREATURES.nyusya, this.scene);
+        this.texNyusya.hasAlpha = true;
+      }
+      return this.texNyusya;
+    }
+    if (!this.texMascot1c) {
+      this.texMascot1c = new Texture(CREATURES.mascot1c, this.scene);
+      this.texMascot1c.hasAlpha = true;
+    }
+    return this.texMascot1c;
+  }
+
   private setTexture(tex: Texture, width: number, height: number): void {
     this.currentTex = tex;
     this.mat.diffuseTexture = tex;
@@ -122,17 +139,17 @@ export class CreatureCompanion {
   configure(bossDef: BossDefinition): void {
     if (bossDef.hasDante) {
       this.kind = 'dante';
-      this.setTexture(this.texDante, 3.9, 3.43);
+      this.setTexture(this.getTex('dante'), 3.9, 3.43);
       this.animator.setProfile(SPRITE_PROFILES.dante);
       this.afterimageTint = new Color3(0.32, 0.9, 1.0);
     } else if (bossDef.hasNyusya) {
       this.kind = 'nyusya';
-      this.setTexture(this.texNyusya, 2.95, 2.84);
+      this.setTexture(this.getTex('nyusya'), 2.95, 2.84);
       this.animator.setProfile(SPRITE_PROFILES.nyusya);
       this.afterimageTint = new Color3(1.0, 0.56, 0.8);
     } else if (bossDef.hasMascot1c) {
       this.kind = 'mascot1c';
-      this.setTexture(this.texMascot1c, 3.65, 3.8);
+      this.setTexture(this.getTex('mascot1c'), 3.65, 3.8);
       this.animator.setProfile(SPRITE_PROFILES.mascot1c);
       this.afterimageTint = new Color3(1.0, 0.88, 0.25);
     } else {
@@ -163,7 +180,7 @@ export class CreatureCompanion {
     this.mat.emissiveColor = new Color3(0.92, 0.92, 0.94);
 
     if (this.kind === 'dante') {
-      this.setTexture(this.texDante, 3.9, 3.43);
+      this.setTexture(this.getTex('dante'), 3.9, 3.43);
       this.animator.setProfile(SPRITE_PROFILES.dante);
       this.mesh.billboardMode = Mesh.BILLBOARDMODE_Y;
       this.cooldown = 3.2;
@@ -193,7 +210,7 @@ export class CreatureCompanion {
     if (this.kind !== 'dante') return;
     this.phase2Active = true;
     this.active = true;
-    this.setTexture(this.texRagnarok, 3.5, 3.55);
+    this.setTexture(this.getTex('ragnarok'), 3.5, 3.55);
     this.animator.setProfile(SPRITE_PROFILES.danteRagnarok);
     this.animator.reset();
     this.animator.setState('rage');
@@ -224,7 +241,7 @@ export class CreatureCompanion {
     this.farewellActive = true;
     this.farewellTimer = 0;
     this.farewellStartScale = this.phase2Active ? 1.85 : 1.0;
-    this.setTexture(this.texDante, 3.9, 3.43);
+    this.setTexture(this.getTex('dante'), 3.9, 3.43);
     this.animator.setProfile(SPRITE_PROFILES.dante);
     this.animator.reset();
     this.animator.setState('move');
@@ -287,7 +304,7 @@ export class CreatureCompanion {
       this.mat.emissiveColor.set(0.92, 0.92, 0.94);
     }
 
-    if (out.shouldEmitAfterimage && this.mesh.isEnabled()) {
+    if (out.shouldEmitAfterimage && this.mesh.isEnabled() && this.currentTex) {
       this.afterimages.spawn(
         this.scene,
         this.currentTex,
@@ -620,10 +637,10 @@ export class CreatureCompanion {
 
   dispose(): void {
     this.afterimages.dispose();
-    this.texDante.dispose();
-    this.texRagnarok.dispose();
-    this.texNyusya.dispose();
-    this.texMascot1c.dispose();
+    this.texDante?.dispose();
+    this.texRagnarok?.dispose();
+    this.texNyusya?.dispose();
+    this.texMascot1c?.dispose();
     this.mat.dispose();
     this.mesh.dispose();
   }

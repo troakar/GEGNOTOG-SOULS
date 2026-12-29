@@ -63,7 +63,7 @@ export const AUDIO_CONFIG = {
       cooldownMs: 60,
     },
     miss: {
-      files: [assetPath('assets/audio/sfx/miss_1.ogg'), assetPath('assets/audio/sfx/miss_2.ogg')],
+      files: [assetPath('assets/audio/sfx/miss_1.mp3'), assetPath('assets/audio/sfx/miss_2.mp3')],
       volume: 0.48,
       pitchMin: 1.25,
       pitchMax: 1.55,
@@ -71,7 +71,7 @@ export const AUDIO_CONFIG = {
       cooldownMs: 70,
     },
     block: {
-      files: [assetPath('assets/audio/sfx/block_1.ogg'), assetPath('assets/audio/sfx/block_2.ogg')],
+      files: [assetPath('assets/audio/sfx/block_1.mp3'), assetPath('assets/audio/sfx/block_2.mp3')],
       volume: 0.7,
       pitchMin: 0.96,
       pitchMax: 1.16,
@@ -79,7 +79,7 @@ export const AUDIO_CONFIG = {
       cooldownMs: 80,
     },
     roll: {
-      files: [assetPath('assets/audio/sfx/roll_1.ogg'), assetPath('assets/audio/sfx/roll_2.ogg')],
+      files: [assetPath('assets/audio/sfx/roll_1.mp3'), assetPath('assets/audio/sfx/roll_2.mp3')],
       volume: 0.55,
       pitchMin: 0.85,
       pitchMax: 1.08,
@@ -87,7 +87,7 @@ export const AUDIO_CONFIG = {
       cooldownMs: 90,
     },
     playerHurt: {
-      files: [assetPath('assets/audio/sfx/player_hurt_1.ogg'), assetPath('assets/audio/sfx/player_hurt_2.ogg')],
+      files: [assetPath('assets/audio/sfx/player_hurt_1.mp3'), assetPath('assets/audio/sfx/player_hurt_2.mp3')],
       volume: 0.8,
       pitchMin: 0.9,
       pitchMax: 1.08,
@@ -95,7 +95,7 @@ export const AUDIO_CONFIG = {
       cooldownMs: 120,
     },
     magicAttack: {
-      files: [assetPath('assets/audio/sfx/magic_cast_1.ogg')],
+      files: [assetPath('assets/audio/sfx/magic_cast_1.mp3')],
       volume: 0.62,
       pitchMin: 0.9,
       pitchMax: 1.12,
@@ -103,7 +103,7 @@ export const AUDIO_CONFIG = {
       cooldownMs: 110,
     },
     beam: {
-      files: [assetPath('assets/audio/sfx/magic_beam.ogg')],
+      files: [assetPath('assets/audio/sfx/magic_beam.mp3')],
       volume: 0.72,
       pitchMin: 0.95,
       pitchMax: 1.05,
@@ -112,8 +112,8 @@ export const AUDIO_CONFIG = {
     },
     tangerineShot: {
       files: [
-        assetPath('assets/audio/sfx/tangerine_shot_1.ogg'),
-        assetPath('assets/audio/sfx/tangerine_shot_2.ogg'),
+        assetPath('assets/audio/sfx/tangerine_shot_1.mp3'),
+        assetPath('assets/audio/sfx/tangerine_shot_2.mp3'),
       ],
       volume: 0.62,
       pitchMin: 0.94,
@@ -122,7 +122,7 @@ export const AUDIO_CONFIG = {
       cooldownMs: 70,
     },
     gunshot: {
-      files: [assetPath('assets/audio/sfx/gunshot_1.ogg'), assetPath('assets/audio/sfx/gunshot_2.ogg')],
+      files: [assetPath('assets/audio/sfx/gunshot_1.mp3'), assetPath('assets/audio/sfx/gunshot_2.mp3')],
       volume: 0.56,
       pitchMin: 0.86,
       pitchMax: 1.2,
@@ -130,7 +130,7 @@ export const AUDIO_CONFIG = {
       cooldownMs: 45,
     },
     shockwave: {
-      files: [assetPath('assets/audio/sfx/shockwave.ogg')],
+      files: [assetPath('assets/audio/sfx/shockwave.mp3')],
       volume: 0.82,
       pitchMin: 0.9,
       pitchMax: 1.05,
@@ -138,7 +138,7 @@ export const AUDIO_CONFIG = {
       cooldownMs: 150,
     },
     phase2: {
-      files: [assetPath('assets/audio/sfx/phase2.ogg')],
+      files: [assetPath('assets/audio/sfx/phase2.mp3')],
       volume: 0.9,
       pitchMin: 0.85,
       pitchMax: 0.96,
@@ -146,7 +146,7 @@ export const AUDIO_CONFIG = {
       cooldownMs: 400,
     },
     roundStart: {
-      files: [assetPath('assets/audio/sfx/round_start.ogg')],
+      files: [assetPath('assets/audio/sfx/round_start.mp3')],
       volume: 0.78,
       pitchMin: 0.95,
       pitchMax: 1.02,
@@ -154,7 +154,7 @@ export const AUDIO_CONFIG = {
       cooldownMs: 300,
     },
     victory: {
-      files: [assetPath('assets/audio/sfx/victory.ogg')],
+      files: [assetPath('assets/audio/sfx/victory.mp3')],
       volume: 0.8,
       pitchMin: 0.98,
       pitchMax: 1.02,
@@ -162,7 +162,7 @@ export const AUDIO_CONFIG = {
       cooldownMs: 300,
     },
     defeat: {
-      files: [assetPath('assets/audio/sfx/defeat.ogg')],
+      files: [assetPath('assets/audio/sfx/defeat.mp3')],
       volume: 0.82,
       pitchMin: 0.78,
       pitchMax: 0.86,
@@ -170,7 +170,7 @@ export const AUDIO_CONFIG = {
       cooldownMs: 300,
     },
     heal: {
-      files: [assetPath('assets/audio/sfx/heal.ogg')],
+      files: [assetPath('assets/audio/sfx/heal.mp3')],
       volume: 0.72,
       pitchMin: 0.96,
       pitchMax: 1.08,
@@ -178,7 +178,7 @@ export const AUDIO_CONFIG = {
       cooldownMs: 200,
     },
     uiClick: {
-      files: [assetPath('assets/audio/sfx/ui_click.ogg')],
+      files: [assetPath('assets/audio/sfx/ui_click.mp3')],
       volume: 0.55,
       pitchMin: 0.95,
       pitchMax: 1.08,
@@ -186,7 +186,7 @@ export const AUDIO_CONFIG = {
       cooldownMs: 40,
     },
     uiSelect: {
-      files: [assetPath('assets/audio/sfx/ui_select.ogg')],
+      files: [assetPath('assets/audio/sfx/ui_select.mp3')],
       volume: 0.6,
       pitchMin: 0.95,
       pitchMax: 1.08,
@@ -206,7 +206,7 @@ export const AUDIO_CONFIG = {
   musicPlaylist: [
     assetPath('assets/audio/music/battle.mp3'),
     assetPath('assets/audio/music/title.mp3'),
-    assetPath('assets/audio/music/track_1.m4a'),
+    assetPath('assets/audio/music/track_1.mp3'),
     assetPath('assets/audio/music/track_2.mp3'),
     assetPath('assets/audio/music/track_3.mp3'),
     assetPath('assets/audio/music/deathbyromy.mp3'),

@@ -2,6 +2,7 @@ node_modules
 dist
 .DS_Store
 *.local
+_raw_backup/
 build-check.log
 intro.jpg
 museum.jpg
