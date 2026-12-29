@@ -48,9 +48,17 @@ export class FighterAtlas {
   }
 
   face(x: number, z: number): void {
-    this.back = z > 0 && Math.abs(z) > Math.abs(x) * 2.5;
-    this.direction = Math.abs(z) > Math.abs(x) * 1.4 ? (z > 0 ? 3 : 0)
-      : Math.abs(z) < Math.abs(x) * 0.32 ? 2 : 1;
+    const ax = Math.abs(x);
+    const az = Math.abs(z);
+    // Pick front/rear view by dominant axis so diagonal movement triggers depth-walk cycles cleanly.
+    this.back = z > 0 && az >= ax * 1.15;
+    if (az >= ax) {
+      this.direction = z > 0 ? 3 : 0;
+    } else if (az < ax * 0.35) {
+      this.direction = 2;
+    } else {
+      this.direction = 1;
+    }
   }
   block(): void { this.guard = 0.14; }
   strike(combo: number): void { this.attack = 9 + combo % 3; }

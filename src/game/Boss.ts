@@ -1390,6 +1390,7 @@ export class Boss {
         if (!this.tryStartHeal()) this.beginTelegraph(player.pos);
       }
     } else if (this.state === 'heal') {
+      this.sprite.setFacing(dirToPX, dirToPZ);
       this.sprite.setPose('cast');
       this.stateTimer += dt;
       const t = Math.min(1, this.stateTimer / 1.45);
@@ -1500,6 +1501,7 @@ export class Boss {
         }
         this.pos.x += this.dashDirX * atk.speed * dt;
         this.pos.z += this.dashDirZ * atk.speed * dt;
+        this.sprite.setFacing(this.dashDirX, this.dashDirZ);
         if (atk.leaveGhosts) {
           this.ghostTimer -= dt;
           if (this.ghostTimer <= 0 && this.ghosts.length < 3) {
