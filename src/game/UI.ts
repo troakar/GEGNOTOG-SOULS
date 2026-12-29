@@ -65,6 +65,7 @@ export class UI {
   private dioramaBossKey = '';
   private glamourEl!: HTMLElement;
   private unlockBtnEl!: HTMLButtonElement;
+  private cardBioEl!: HTMLElement;
   private lastUnlockedLimit = 1;
   private sealImg: HTMLImageElement;
   private lastPhaseRendered = '';
@@ -253,6 +254,7 @@ export class UI {
               <button type="button" class="unlock-toggle-btn" data-role="unlock-btn">СНЯТЬ ЗАМКИ</button>
             </div>
             <div class="hero-grid">${bossCardsHtml}</div>
+            <div class="hero-bio"></div>
           </div>
 
           <div class="selector-block">
@@ -424,6 +426,7 @@ export class UI {
     });
 
     this.bossCards = Array.from(this.overlayRoot.querySelectorAll('.hero-card'));
+    this.cardBioEl = this.overlayRoot.querySelector('.hero-bio')!;
     this.unlockBtnEl = this.overlayRoot.querySelector('[data-role="unlock-btn"]')!;
     this.unlockBtnEl.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -493,9 +496,9 @@ export class UI {
         right: FACES.dasha,
         prop: CREATURES.dante,
         quips: [
-          'РОМА: «Ладно, тапки всё равно были только для Данте.»',
-          'ДАНТЕ: «Я обиделся и ушёл спать в коридор.»',
-          'ДАША: «Подожди-подожди, сейчас всё перешьём…»',
+          'РОМА: «Хозяин квартиры временно не при исполнении. Просьба не наступать в прихожей, блять.»',
+          'ДАНТЕ: «Подал жалобу в профсоюз и ушёл спать в коридор.»',
+          'ДАША: «Согласно регламенту, сейчас перешьём организм…»',
         ],
         disclaimer: 'Дисклеймер: ни один хаски, тапок и сервер Linux в ходе съёмок не пострадали.',
       },
@@ -504,9 +507,9 @@ export class UI {
         right: FACES.anekim,
         prop: CREATURES.nyusya,
         quips: [
-          'ДАША: «Шов разошёлся… Ладно, это концептуальный оверсайз.»',
-          'НЮСЯ: *осуждающе хрустит в углу*',
-          'АНЕКИМ: «Латте без нала не пробивается. Попробуй войти.»',
+          'ДАША: «Претензии по качеству швов не принимаются. Проходите дальше, хуй с вами.»',
+          'НЮСЯ: *категория «А», не гладить — пизда рукам*',
+          'АНЕКИМ: «Вам не пришло приглашение, потому что идите нахуй.»',
         ],
         disclaimer: 'Дисклеймер: шиншилла Нюся действует исключительно в рамках самообороны.',
       },
@@ -515,9 +518,9 @@ export class UI {
         right: FACES.troakar,
         prop: PROPS.santa_pigeon.path,
         quips: [
-          'АНЕКИМ: «Я просто ухожу на перекур. Счёт за эспрессо остаётся.»',
-          'ГОЛУБЬ: *фиксирует нарушение дресс-кода*',
-          'TROAKAR: «Мы уже провели ваш документ в 26 ступенях.»',
+          'АНЕКИМ: «Специальный гость удалился на перекур. Вопрос его магической профпригодности по-прежнему хуй пойми где.»',
+          'ШТАМП: «ОТКАЗАНО: НЕТ АТТЕСТАЦИИ (КТО ЭТО ВООБЩЕ ПОДПИСАЛ, БЛЯТЬ)»',
+          'TROAKAR: «Переводим ваш позвоночник в 26-ступенный строй.»',
         ],
         disclaimer: 'Дисклеймер: все совпадения с кофейнями, бариста и тотальной иронией случайны.',
       },
@@ -527,9 +530,9 @@ export class UI {
         rightStatic: true,
         prop: CREATURES.mascot1c,
         quips: [
-          'TROAKAR: «База 1С закрыта на инвентаризацию… до 2027-го.»',
-          '1С: «ОШИБКА: НЕДОСТАТОЧНО ОЛИВЬЕ В БАЛАНСЕ.»',
-          'ГОГНИТОГ: «Ну наконец-то. Доставай наличку.»',
+          'TROAKAR: «Ответственный за всё это блядство временно выведен из эксплуатации. База данных повреждена.»',
+          '1С: «Нарушение последовательности проведения документов. Вам пиздец.»',
+          'ГОГНИТОГ: «Настоящим уведомляю: вы охуели входить без пропуска.»',
         ],
         disclaimer: 'Дисклеймер: 1С: Предприятие (Пробуждённый) не является официальной техподдержкой.',
       },
@@ -659,6 +662,9 @@ export class UI {
       tab.classList.toggle('selected', Number(tab.dataset.level) === snap.levelIndex);
     }
 
+    const selectedBossObj = BOSS_ROSTER.find((b) => b.id === snap.selectedBossId);
+    this.cardBioEl.textContent = selectedBossObj ? selectedBossObj.cardBio : '';
+
     const inTitle = snap.phase === 'title';
     const inEnd = snap.phase === 'victory' || snap.phase === 'defeat';
     this.hudRoot.classList.toggle('visible', !inTitle && snap.phase !== 'intro' && snap.phase !== 'finalPreamble');
@@ -672,10 +678,10 @@ export class UI {
       this.endOverlay.classList.add('victory');
       this.endOverlay.classList.remove('defeat');
       this.endTitleEl.textContent = isFinalClear
-        ? 'КОЛЛЕКТИВНЫЕ ВИБРАЦИИ ПРИНЯЛИ ВАС'
+        ? 'ГОГНИТОГ ПОВЕРЖЕНА'
         : 'ЭТАП ПРОЙДЕН';
       this.endSubEl.textContent = isFinalClear
-        ? 'Редакция GOGNITOG HOUSE с неохотой признаёт ваше право на присутствие.'
+        ? '«Администрация с крайним неудовольствием фиксирует ваш допуск. С наступающим, сука.»'
         : nextStage
           ? `${nextStage.title} — ${nextStage.lines[0]}`
           : 'Все залы пройдены.';

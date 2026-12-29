@@ -28,6 +28,7 @@ export class Arena {
   private time = 0;
   private zoom = 1;
   private museum = false;
+  private isMobileViewport = false;
 
   private readonly hemiLight: HemisphericLight;
   private readonly keyLight: DirectionalLight;
@@ -84,6 +85,14 @@ export class Arena {
 
     this.buildGeometry();
     this.lockOnRing = this.buildLockOnRing();
+    this.refreshMobileFlag();
+    window.addEventListener('resize', () => this.refreshMobileFlag());
+  }
+
+  private refreshMobileFlag(): void {
+    this.isMobileViewport =
+      window.matchMedia('(pointer: coarse)').matches ||
+      Math.min(window.innerWidth, window.innerHeight) <= 680;
   }
 
   private buildGeometry(): void {
@@ -156,10 +165,7 @@ export class Arena {
     const cfg=ARENA_CONFIG.camera;
     const dx=bossPos.x-playerPos.x, dz=bossPos.z-playerPos.z;
     const aspect=this.scene.getEngine().getAspectRatio(this.camera);
-    const isMobile =
-      window.matchMedia('(pointer: coarse)').matches ||
-      Math.min(window.innerWidth, window.innerHeight) <= 680;
-    const mobileZoomMult = isMobile ? 1.45 : 1.0;
+    const mobileZoomMult = this.isMobileViewport ? 1.45 : 1.0;
     const span=Math.max(Math.abs(dx)/Math.max(1,aspect),Math.abs(dz)*.8);
     const spread=Math.min(1,Math.max(0,(span-9)/11));
     const weight=cfg.followFactor-.29*spread;

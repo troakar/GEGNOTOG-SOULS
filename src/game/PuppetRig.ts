@@ -452,8 +452,8 @@ export class PuppetRig {
     this.animTime += dt;
     this.redrawAccum += dt;
 
-    // Redraw articulated limbs at ~30fps for crisp motion & great mobile perf
-    if (!this.flyingHeadMode && this.redrawAccum >= 0.033) {
+    // Redraw articulated limbs at ~15fps: crisp stop-motion look & 2x lighter GPU upload
+    if (!this.flyingHeadMode && this.redrawAccum >= 0.066) {
       this.redrawAccum = 0;
       this.drawPuppet();
     }

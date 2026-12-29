@@ -3,6 +3,8 @@ dist
 .DS_Store
 *.local
 _raw_backup/
+*.mp4
+*.webm
 build-check.log
 intro.jpg
 museum.jpg

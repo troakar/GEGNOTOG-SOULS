@@ -37,42 +37,37 @@ export interface StageIntroCard {
 export const STAGE_INTROS: readonly StageIntroCard[] = [
   {
     bossId: 'roma',
-    title: 'ЭТАП I. ПРИХОЖАЯ',
+    title: 'ЭТАП I — ПРИХОЖАЯ НА УДЕЛЬНОЙ',
     lines: [
-      'Вы не внесены в списки NET NALA 2027.',
-      'Попытка проникновения зафиксирована. Уровень вашей дерзости: критический.',
+      '«Гражданин(ка), ваше имя отсутствует в ведомости NET NALA 2027. Немедленно покиньте помещение, либо приготовьтесь получать пизды.»',
     ],
   },
   {
     bossId: 'dasha',
-    title: 'ЭТАП II. ТРИКОТАЖНЫЙ КОРДОН',
+    title: 'ЭТАП II — ТРИКОТАЖНЫЙ КОРДОН',
     lines: [
-      'Хозяин квартиры повержен. Данте обиделся и ушёл в соседнюю комнату.',
-      'Пахнет мандаринами, альтернативной модой и свежей нитью.',
+      '«Собственник квартиры устранён. Данте подал жалобу в профсоюз. Впереди производственный цех.»',
     ],
   },
   {
     bossId: 'anekim',
-    title: 'ЭТАП III. КУРИЛКА ПРИ ИНСТИТУЦИИ',
+    title: 'ЭТАП III — КУРИЛКА ПРИ ИНСТИТУЦИИ',
     lines: [
-      'Вы избежали перешивки организма.',
-      'Впереди — зона повышенной постиронии и неоплаченного латте. Магический статус оппонента не подтверждён.',
+      '«Пошив отменён. Вы входите в зону повышенной постиронии и неоплаченного кофе. Будьте бдительны, там один хуй без справки.»',
     ],
   },
   {
     bossId: 'troakar',
-    title: 'ЭТАП IV. ОТДЕЛ АВТОМАТИЗАЦИИ И БЕЗУМИЯ',
+    title: 'ЭТАП IV — ОТДЕЛ АВТОМАТИЗАЦИИ',
     lines: [
-      'Анеким ушёл на перекур. Черти остались по месту прописки.',
-      'Пространство распадается на 26 неравных ступеней. Из глубины доносится гул базы данных.',
+      '«Специальный гость отбыл курить. Далее фиксируются спектральные разломы и нелицензионная отчётность. За сохранность психики администрация не отвечает, блять.»',
     ],
   },
   {
     bossId: 'gognitog',
-    title: 'ЭТАП V. ЗАЛ ДЕНДУРА / ГЛАВНЫЙ АТРИУМ NET NALA',
+    title: 'ЭТАП V — ГЛАВНЫЙ АТРИУМ NET NALA / ЗАЛ ДЕНДУРА',
     lines: [
-      'Корпоративный ужас преодолён. Все резиденты повержены.',
-      'Над отражающим бассейном поднимается аромат оливье. Сам Культ выходит на фейсконтроль.',
+      '«Весь личный состав резиденции выведен из строя. Таз оливье открыт. На личный приём выходит руководство.»',
     ],
   },
 ] as const;
@@ -86,18 +81,12 @@ export interface MuseumDeathCard {
 }
 
 const DEATH_CARDS: readonly { headline: string; note: string }[] = [
-  { headline: 'НЕ ПРОШЛИ ФЕЙСКОНТРОЛЬ', note: '«Причина: недостаточно вибраций»' },
-  { headline: 'ДОСТУП ОТКЛОНЁН: НЕТ НАЛА', note: '«Оплата картой тоже не работает»' },
-  { headline: 'ДЕПОРТИРОВАНЫ В ПВЗ OZON', note: '«Ваша ячейка пуста»' },
-  { headline: 'ПРИГЛАШЕНИЕ АННУЛИРОВАНО', note: '«Оно и так не существовало»' },
-  {
-    headline: 'ПОГЛОЩЕНЫ ТУРБОСЛИЗЬЮ',
-    note: '«Резиденция не несёт ответственности за испорченный пуховик»',
-  },
-  {
-    headline: 'ОШИБКА 1С: НЕСАНКЦИОНИРОВАННЫЙ ГОСТЬ',
-    note: '«Обратитесь к системному шаману»',
-  },
+  { headline: 'В ДОПУСКЕ ОТКАЗАНО', note: '«Основание: вы проебали.»' },
+  { headline: 'ДЕПОРТАЦИЯ В ПВЗ OZON', note: '«Заберите свою гордость в ячейке №0.»' },
+  { headline: 'ОБРАЩЕНИЕ АННУЛИРОВАНО', note: '«Наличность отсутствует, лицо повреждено.»' },
+  { headline: 'НАРУШЕНИЕ ПРОПУСКНОГО РЕЖИМА', note: '«Просьба не размазывать турбослизь по паркету.»' },
+  { headline: 'ОШИБКА 1С: НЕСОГЛАСОВАННЫЙ ГОСТЬ', note: '«Повторите попытку, блять.»' },
+  { headline: 'ВЫ НЕ ПРОШЛИ ФЕЙСКОНТРОЛЬ', note: '«Комиссия единогласно постановила: нахуй.»' },
 ];
 
 export function pickMuseumDeath(
@@ -134,13 +123,13 @@ function formatTime(sec: number): string {
 }
 
 export function computeTicketStatus(data: TicketData): string {
-  if (data.mercyStamps.length > 0) return 'ДОПУЩЕН(А) ПО ПОБЛАЖКЕ';
-  return 'ДОПУЩЕН(А) СИЛОЙ';
+  if (data.mercyStamps.length > 0) return 'ПО ПОБЛАЖКЕ КУРАТОРА';
+  return 'ФИЗИЧЕСКОЕ УСТРАНЕНИЕ РЕДАКЦИИ';
 }
 
 /**
- * Draws the official screenshot-ready "GOGNITOG HOUSE — NET NALA 2027" invitation pass.
- * Issued ONLY after defeating Gognitog (final boss).
+ * Draws the official screenshot-ready "GOGNITOG HOUSE — NET NALA 2027" pass.
+ * Issued ONLY after defeating all 5 bosses (final boss Gognitog).
  */
 export function renderNetNalaTicket(
   canvas: HTMLCanvasElement,
@@ -148,7 +137,7 @@ export function renderNetNalaTicket(
   sealImg?: HTMLImageElement | null,
 ): void {
   const W = 900;
-  const H = 680;
+  const H = 640;
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
@@ -162,7 +151,6 @@ export function renderNetNalaTicket(
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle parchment glow
   const glow = ctx.createRadialGradient(W * 0.45, H * 0.42, 40, W * 0.45, H * 0.42, 460);
   glow.addColorStop(0, 'rgba(213, 180, 112, 0.14)');
   glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -184,7 +172,7 @@ export function renderNetNalaTicket(
   ctx.fillText('GOGNITOG HOUSE — NET NALA 2027', W / 2, 84);
   ctx.fillStyle = '#d5b470';
   ctx.font = 'bold 17px system-ui, sans-serif';
-  ctx.fillText('ОФИЦИАЛЬНОЕ ПРИГЛАШЕНИЕ №0001', W / 2, 116);
+  ctx.fillText('ИМЕННОЙ ПРОПУСК №0001 (ПО ПРИНУЖДЕНИЮ)', W / 2, 118);
 
   const drawRule = (y: number) => {
     ctx.strokeStyle = '#d5b470';
@@ -194,39 +182,35 @@ export function renderNetNalaTicket(
     ctx.lineTo(W - 56, y);
     ctx.stroke();
   };
-  drawRule(138);
+  drawRule(140);
 
   // Key-value table (left side)
   ctx.textAlign = 'left';
-  const cleanName = (data.playerName || '').trim().toUpperCase();
-  const guestVal =
-    cleanName && cleanName !== 'БЕЗЫМЯННЫЙ'
-      ? `НЕЗВАНЫЙ · ${cleanName.slice(0, 16)}`
-      : 'НЕЗВАНЫЙ (ПОДТВЕРЖДЁН)';
+  const cleanName = (data.playerName || 'БЕЗЫМЯННЫЙ').trim().toUpperCase().slice(0, 22);
   const rows: Array<[string, string]> = [
-    ['СТАТУС:', computeTicketStatus(data)],
-    ['ГОСТЬ:', guestVal],
+    ['ПРЕДЪЯВИТЕЛЬ:', cleanName || 'БЕЗЫМЯННЫЙ'],
+    ['ОСНОВАНИЕ:', computeTicketStatus(data)],
     ['МЕСТО:', 'КВАРТИРА РОМЫ / ЗАЛ ДЕНДУРА'],
-    ['ДРЕСС-КОД:', 'НЕТ НАЛА'],
-    ['ВРЕМЯ БОЯ:', formatTime(data.elapsedSec)],
-    ['ПОПЫТОК:', String(Math.max(1, data.attempts))],
+    ['БЮДЖЕТ:', 'НЕТ НАЛА'],
+    ['ВРЕМЯ ЗАЧИСТКИ:', formatTime(data.elapsedSec)],
+    ['СМЕРТЕЙ:', String(data.totalDeaths)],
   ];
 
-  let ry = 180;
+  let ry = 188;
   for (const [k, v] of rows) {
     ctx.fillStyle = '#b79c68';
     ctx.font = 'bold 15px monospace';
     ctx.fillText(k, 64, ry);
-    ctx.fillStyle = k === 'СТАТУС:' && data.mercyStamps.length === 0 ? '#7de69b' : '#f4e7ca';
-    ctx.font = 'bold 19px Georgia, serif';
-    ctx.fillText(v, 220, ry, 420);
-    ry += 34;
+    ctx.fillStyle = k === 'ОСНОВАНИЕ:' && data.mercyStamps.length === 0 ? '#7de69b' : '#f4e7ca';
+    ctx.font = 'bold 18px Georgia, serif';
+    ctx.fillText(v, 240, ry, 385);
+    ry += 36;
   }
 
-  // Right seal: [ ПЕЧАТЬ: ГОГНИТОГ ОДОБРЯЕТ ]
+  // Right seal: [ ПЕЧАТЬ: УТВЕРЖДЕНО ЗАДНИМ ЧИСЛОМ ]
   const sx = 730;
-  const sy = 258;
-  const sr = 86;
+  const sy = 274;
+  const sr = 92;
   ctx.save();
   ctx.translate(sx, sy);
   ctx.fillStyle = 'rgba(130, 22, 22, 0.34)';
@@ -246,65 +230,45 @@ export function renderNetNalaTicket(
   if (sealImg && sealImg.complete && sealImg.naturalWidth > 0) {
     ctx.save();
     ctx.beginPath();
-    ctx.arc(0, -10, 40, 0, Math.PI * 2);
+    ctx.arc(0, -14, 38, 0, Math.PI * 2);
     ctx.clip();
-    ctx.drawImage(sealImg, -40, -50, 80, 80);
+    ctx.drawImage(sealImg, -38, -52, 76, 76);
     ctx.restore();
   }
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffd98a';
-  ctx.font = 'bold 11px system-ui, sans-serif';
-  ctx.fillText('ПЕЧАТЬ:', 0, 44);
-  ctx.fillText('ГОГНИТОГ ОДОБРЯЕТ', 0, 59);
+  ctx.font = 'bold 10.5px system-ui, sans-serif';
+  ctx.fillText('ПЕЧАТЬ:', 0, 38);
+  ctx.fillText('УТВЕРЖДЕНО', 0, 52);
+  ctx.fillText('ЗАДНИМ ЧИСЛОМ', 0, 66);
   ctx.restore();
 
-  drawRule(390);
+  drawRule(410);
 
-  // Warning & status checklist
-  ctx.textAlign = 'left';
+  // Official notice
+  ctx.textAlign = 'center';
   ctx.fillStyle = '#ffd485';
   ctx.font = 'bold 15px system-ui, sans-serif';
-  ctx.fillText('ВНИМАНИЕ!', 64, 424);
+  ctx.fillText('ОФИЦИАЛЬНОЕ УВЕДОМЛЕНИЕ:', W / 2, 446);
   ctx.fillStyle = '#efe5ce';
-  ctx.font = 'bold 15px system-ui, sans-serif';
-  ctx.fillText('НАСТОЯЩИЙ ПРОПУСК ДЕЙСТВИТЕЛЕН ДО 31.12.2026 23:59.', 64, 448);
-
-  ctx.fillStyle = '#c8b080';
-  ctx.font = 'bold 14px system-ui, sans-serif';
-  ctx.fillText('ПО СОСТОЯНИЮ НА СЕЙЧАС:', 64, 488);
+  ctx.font = 'bold 17px system-ui, sans-serif';
+  ctx.fillText('ПРОПУСК ДЕЙСТВИТЕЛЕН ДО 31.12.2026 23:59.', W / 2, 474);
 
   ctx.fillStyle = '#efe5ce';
-  ctx.font = '16px Georgia, serif';
-  const bullets = [
-    '• КУРАНТЫ ПРОБИЛИ',
-    '• ОЛИВЬЕ ДОЕЛИ',
-    '• МАНДАРИНЫ ЗАКОНЧИЛИСЬ',
-    '• ДАНТЕ СПИТ',
-  ];
-  bullets.forEach((line, i) => {
-    const bx = i < 2 ? 64 : 360;
-    const by = 518 + (i % 2) * 26;
-    ctx.fillText(line, bx, by);
-  });
-
-  drawRule(568);
-
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#efe5ce';
-  ctx.font = 'bold 15px Georgia, serif';
-  ctx.fillText('ПРИГЛАШЕНИЯ БЫЛИ РАЗОСЛАНЫ ДО ВАШЕГО РОЖДЕНИЯ.', W / 2, 598);
+  ctx.font = 'bold 16px Georgia, serif';
+  ctx.fillText('ПРИГЛАШЕНИЯ БЫЛИ РАЗОСЛАНЫ', W / 2, 524);
+  ctx.fillText('ДО ВАШЕГО РОЖДЕНИЯ.', W / 2, 548);
   ctx.fillStyle = '#f6d57f';
-  ctx.font = 'bold 18px Georgia, serif';
-  ctx.fillText('С НОВЫМ 2027 ГОДОМ.', W / 2, 624);
+  ctx.font = 'bold 21px Georgia, serif';
+  ctx.fillText('С НОВЫМ 2027 ГОДОМ.', W / 2, 580);
 
-  // Pre-midnight micro-feature
   if (Date.now() < new Date('2027-01-01T00:00:00').getTime()) {
     ctx.fillStyle = 'rgba(205, 184, 145, 0.78)';
     ctx.font = 'italic 11.5px system-ui, sans-serif';
     ctx.fillText(
       'P.S. Даже если сейчас ещё не 2027-й — всё равно не приходите, мест в квартире нет.',
       W / 2,
-      646,
+      604,
     );
   }
 
