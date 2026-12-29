@@ -1,5 +1,6 @@
 ﻿import { DynamicTexture, Scene, Texture } from '@babylonjs/core';
 import { assetPath } from '../config/assets';
+import { loadAnekimSprite, TAROT_ART } from './AnekimArt';
 
 export type Special = 'needle'|'tarot'|'pill'|'statue';
 
@@ -31,6 +32,7 @@ export function makeMissile(scene:Scene,kind:Special,index:number):Texture {
     statue.hasAlpha=true;
     return statue;
   }
+  if (kind === 'tarot') return loadAnekimSprite(scene, TAROT_ART[((index % 3) + 3) % 3]);
   const tex=new DynamicTexture(kind,128,scene,false);
   tex.hasAlpha=true;
   const c=tex.getContext() as CanvasRenderingContext2D;
@@ -48,14 +50,6 @@ export function makeMissile(scene:Scene,kind:Special,index:number):Texture {
     c.fillStyle='#fff9eb';c.strokeStyle='#9f2268';c.fill();c.stroke();
     c.fillStyle='#77d5fa';c.fillRect(65,24,8,90);
     c.fillStyle='#fe398b';c.fillRect(37,111,54,15);
-  } else {
-    c.fillStyle='#ffce69';c.beginPath();safeRoundRect(c,16,2,96,124,8);c.fill();
-    c.fillStyle=['#311643','#153f57','#5a1731'][index];c.fillRect(21,7,86,114);
-    c.strokeStyle='#ffd67d';c.strokeRect(26,12,76,104);
-    c.fillStyle='#fff0a6';c.textAlign='center';c.font='bold 21px Georgia';
-    c.fillText(['XVIII','XIX','XIII'][index],64,36);
-    c.font='53px Georgia';c.fillText(['☾','☀','☠'][index],64,88);
-    c.fillRect(43,101,42,3);
   }
   tex.update();return tex;
 }

@@ -3,7 +3,7 @@ import { ASSETS, CREATURES, FACES, PROPS } from '../config/assets';
 import { BOSS_ROSTER, type BossDefinition } from '../config/bosses';
 import { LEVELS } from '../config/levels';
 import type { RetroSettings } from '../config/retro';
-import { buildGlamourFrameDataUrl } from './AnekimArt';
+import { glamourFrameUrl } from './AnekimArt';
 import { MERCY_OPTIONS, PROGRESSION_ORDER, STAGE_INTROS, renderNetNalaTicket, type MercyKind } from './MuseumPass';
 import type { HudSnapshot, PlayerWeapon } from './types';
 
@@ -325,7 +325,6 @@ export class UI {
     this.introCompanionEl = this.overlayRoot.querySelector('.intro-companion')!;
     this.introTextEl = this.overlayRoot.querySelector('.intro-text')!;
     this.glamourEl = this.overlayRoot.querySelector('.glamour-overlay')!;
-    this.glamourEl.style.backgroundImage = `url('${buildGlamourFrameDataUrl()}')`;
     this.quality=this.overlayRoot.querySelector('.quality-select')!;
     this.quality.onchange=()=>this.callbacks.onQuality(Number(this.quality.value));
     this.settingsPanel = this.overlayRoot.querySelector('.settings-panel')!;
@@ -635,6 +634,9 @@ export class UI {
 
     this.eventBannerEl.textContent = snap.eventBanner;
     this.warningEl.textContent=snap.warning;
+    if (snap.glamourActive && !this.glamourEl.style.backgroundImage) {
+      this.glamourEl.style.backgroundImage = `url('${glamourFrameUrl()}')`;
+    }
     this.glamourEl.classList.toggle('active', snap.glamourActive);
     this.bossNameEl.textContent = snap.bossName;
     this.bossHpFill.style.width = `${bossRatio * 100}%`;

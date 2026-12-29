@@ -18,11 +18,7 @@ import { BOSS_ROSTER, type BossAttackDef, type BossDefinition } from '../config/
 import { BOSS_CONFIG } from '../config/entities';
 import type { LevelConfig } from '../config/levels';
 import {
-  drawDashArrow,
-  drawEspressoSplash,
-  drawMakeupBrush,
-  drawPowderOrb,
-  drawStarbucksCup,
+  ANEKIM_SPRITES, MIRROR_ART, TAROT_ART, loadAnekimSprite, glamourFrameUrl, type AnekimSprite,
 } from './AnekimArt';
 import type { AudioManager } from './AudioManager';
 import { BillboardSprite } from './BillboardSprite';
@@ -113,6 +109,9 @@ interface GhostFX {
   mesh: Mesh;
   mat: StandardMaterial;
   age: number;
+  duration?: number;
+  alpha?: number;
+  grow?: boolean;
 }
 
 function drawYarnTex(scene: Scene): DynamicTexture {
@@ -163,11 +162,7 @@ export class Boss {
   private readonly landing=Vector3.Zero();
   private readonly leapFrom=Vector3.Zero();
   private readonly yarnTex: DynamicTexture;
-  private readonly cupTex: DynamicTexture;
-  private readonly splashTex: DynamicTexture;
-  private readonly dashArrowTex: DynamicTexture;
-  private readonly brushTex: DynamicTexture;
-  private readonly powderOrbTex: DynamicTexture;
+  private readonly anekimTextures = new Map<AnekimSprite, Texture>();
   private readonly flourishMesh: Mesh;
   private readonly flourishMat: StandardMaterial;
   private flourishTimer = 0;
@@ -248,15 +243,7 @@ export class Boss {
 
     this.crescentTex = effects.getCrescentTexture();
     this.yarnTex = drawYarnTex(scene);
-    this.cupTex = drawStarbucksCup(scene);
-    this.splashTex = drawEspressoSplash(scene);
-    this.dashArrowTex = drawDashArrow(scene);
-    this.brushTex = drawMakeupBrush(scene);
-    this.powderOrbTex = drawPowderOrb(scene);
-
     this.flourishMat = new StandardMaterial('flourishMat', scene);
-    this.flourishMat.diffuseTexture = this.cupTex;
-    this.flourishMat.emissiveTexture = this.cupTex;
     this.flourishMat.diffuseColor = Color3.Black();
     this.flourishMat.emissiveColor = Color3.White();
     this.flourishMat.disableLighting = true;
@@ -390,6 +377,45 @@ export class Boss {
     this.configure(BOSS_ROSTER[0], 1.0);
   }
 
+  private anekimTexture(name: AnekimSprite): Texture {
+    let tex = this.anekimTextures.get(name);
+    if (!tex) {
+      tex = loadAnekimSprite(this.scene, name);
+      this.anekimTextures.set(name, tex);
+    }
+    return tex;
+  }
+
+  private showFlourish(name: AnekimSprite, duration: number): void {
+    const tex = this.anekimTexture(name);
+    this.flourishMat.diffuseTexture = this.flourishMat.emissiveTexture = tex;
+    const side = Math.sin(this.aimAngle) >= 0 ? 1 : -1;
+    this.flourishMesh.position.set(this.pos.x + side * 2.1, 2.5, this.pos.z - 0.15);
+    this.flourishMesh.setEnabled(true);
+    this.flourishTimer = duration;
+  }
+
+  private spawnMirrorStrike(dirX: number, dirZ: number, range: number, hit: number): void {
+    const tex = this.anekimTexture(MIRROR_ART[Math.min(hit - 1, 2)]);
+    const mat = new StandardMaterial('mirrorStrikeMat', this.scene);
+    mat.diffuseTexture = mat.emissiveTexture = tex;
+    mat.diffuseColor = Color3.Black();
+    mat.emissiveColor = Color3.White();
+    mat.disableLighting = true;
+    mat.useAlphaFromDiffuseTexture = true;
+    mat.backFaceCulling = false;
+    mat.disableDepthWrite = true;
+    mat.transparencyMode = Material.MATERIAL_ALPHABLEND;
+    const mesh = MeshBuilder.CreatePlane('mirrorStrike' + hit, { size: range * 1.65 }, this.scene);
+    mesh.rotation.x = Math.PI / 2;
+    mesh.rotation.y = Math.atan2(dirX, dirZ) - Math.PI / 2 + (hit === 1 ? -0.3 : hit === 2 ? 0.3 : 0);
+    mesh.position.set(this.pos.x + dirX * (range * 0.36), 1.1, this.pos.z + dirZ * (range * 0.36));
+    mesh.material = mat;
+    mesh.isPickable = false;
+    mesh.scaling.set(0.82, 0.82, 1);
+    this.ghosts.push({ mesh, mat, age: 0, duration: 0.28, alpha: 1, grow: true });
+  }
+
   private showBanner(text: string, duration = 2.9): void {
     this.bannerText = text;
     this.bannerTimer = duration;
@@ -405,6 +431,12 @@ export class Boss {
 
   configure(bossDef: BossDefinition, hpMult = 1): void {
     this.def = bossDef;
+    if (bossDef.id === 'anekim') {
+      // Only fetch the new art upon entering Anekim's fight, before the intro ends.
+      for (const name of ANEKIM_SPRITES) this.anekimTexture(name);
+      const frame = new Image();
+      frame.src = glamourFrameUrl();
+    }
     this.maxHp = Math.round(bossDef.maxHp * hpMult);
     this.sprite.setFaceSheet(bossDef.face, Boolean(bossDef.staticFace));
     this.sprite.setBodyStyle(bossDef.body, bossDef.scale, bossDef.headSize, bossDef.headOffsetY);
@@ -573,6 +605,7 @@ export class Boss {
       this.healDamageTaken += amount;
       if (this.healDamageTaken >= 55) {
         this.healRing.setEnabled(false);
+        if (this.def.id === 'anekim') { this.flourishMesh.setEnabled(false); this.flourishTimer = 0; }
         this.state = 'recovery';
         this.stateTimer = 0;
         this.recoveryDuration = 0.85;
@@ -746,6 +779,7 @@ export class Boss {
     this.sprite.flash(new Color3(0.32, 1.0, 0.58), 0.35);
     this.sprite.triggerSquash(0.88, 1.2, 0.3);
     this.showBanner(this.def.healLabel ?? `${this.def.name}: ЛЕЧЕНИЕ (+HP)`, 2.2);
+    if (this.def.id === 'anekim') this.showFlourish('cup', 1.45);
     this.audio.play('heal');
     return true;
   }
@@ -785,8 +819,7 @@ export class Boss {
       let mat: StandardMaterial;
       if (isEspresso) {
         mat = new StandardMaterial('telArrowMat', this.scene);
-        mat.diffuseTexture = this.dashArrowTex;
-        mat.emissiveTexture = this.dashArrowTex;
+        mat.diffuseTexture = mat.emissiveTexture = this.anekimTexture('dash_arrow');
         mat.diffuseColor = Color3.Black();
         mat.emissiveColor = Color3.White();
         mat.disableLighting = true;
@@ -863,6 +896,11 @@ export class Boss {
       fillDisc.material = fillMat;
       this.telegraphs.push({ mesh: fillDisc, mat: fillMat });
     }
+    if (this.def.id === 'anekim') {
+      if (atk.type === 'dash' && atk.aesthetic === 'espresso') this.showFlourish('cup', this.telegraphDuration);
+      else if (atk.type === 'volley' && atk.spriteKind === 'powderOrb') this.showFlourish('brush', this.telegraphDuration);
+      else if (atk.type === 'meleeCombo') this.showFlourish('compact', this.telegraphDuration);
+    }
     this.sprite.flash(col, 0.32);
   }
 
@@ -894,14 +932,10 @@ export class Boss {
             : atk.spriteKind;
         if (kind === 'powderOrb') {
           if (i === 0) {
-            this.flourishMat.diffuseTexture = this.brushTex;
-            this.flourishMat.emissiveTexture = this.brushTex;
-            this.flourishMesh.setEnabled(true);
-            this.flourishTimer = 0.85;
+            this.showFlourish('brush', 0.85);
           }
           mat = new StandardMaterial('powderOrbMat', this.scene);
-          mat.diffuseTexture = this.powderOrbTex;
-          mat.emissiveTexture = this.powderOrbTex;
+          mat.diffuseTexture = mat.emissiveTexture = this.anekimTexture('powder_orb');
           mat.diffuseColor = Color3.Black();
           mat.emissiveColor = Color3.White();
           mat.disableLighting = true;
@@ -915,8 +949,8 @@ export class Boss {
         } else if (kind) {
           const index=kind==='tarot'?i%3:0;
           const key=kind+index;
-          let tex=this.specialTextures.get(key);
-          if(!tex){tex=makeMissile(this.scene,kind,index);this.specialTextures.set(key,tex);}
+          let tex = kind === 'tarot' ? this.anekimTexture(TAROT_ART[index]) : this.specialTextures.get(key);
+          if (!tex) { tex = makeMissile(this.scene, kind, index); this.specialTextures.set(key, tex); }
           mat=new StandardMaterial(key,this.scene);
           mat.diffuseTexture=mat.emissiveTexture=tex;
           mat.diffuseColor=Color3.Black();mat.emissiveColor=Color3.White();
@@ -1145,16 +1179,14 @@ export class Boss {
       this.ghostTimer = 0;
       this.attackDuration = atk.duration + (atk.feint ? 0.22 : 0);
       if (atk.aesthetic === 'espresso') {
-        this.flourishMat.diffuseTexture = this.cupTex;
-        this.flourishMat.emissiveTexture = this.cupTex;
-        this.flourishMesh.setEnabled(true);
-        this.flourishTimer = atk.duration + 0.35;
+        this.showFlourish('cup', atk.duration + 0.35);
       }
       this.audio.play('roll');
     } else if (atk.type === 'meleeCombo') {
       this.comboHitsDone = 0;
       this.comboTickTimer = 0;
       this.attackDuration = atk.hits * 0.28;
+      if (this.def.id === 'anekim') this.showFlourish('compact', this.attackDuration);
     } else if (atk.type === 'orbitals') {
       // Divine 26: spawn 26 orbiting animated 8-frame LoL plasma orbs around TROAKAR!
       for (let i = 0; i < atk.orbCount; i++) {
@@ -1534,8 +1566,7 @@ export class Boss {
             this.ghostTimer = 0.09;
             if (atk.aesthetic === 'espresso') {
               const gm = new StandardMaterial('splashMat', this.scene);
-              gm.diffuseTexture = this.splashTex;
-              gm.emissiveTexture = this.splashTex;
+              gm.diffuseTexture = gm.emissiveTexture = this.anekimTexture('espresso_splash');
               gm.diffuseColor = Color3.Black();
               gm.emissiveColor = Color3.White();
               gm.disableLighting = true;
@@ -1547,7 +1578,7 @@ export class Boss {
               gp.rotation.y = Math.atan2(this.dashDirX, this.dashDirZ) - Math.PI / 2;
               gp.position.set(this.pos.x, 0.55, this.pos.z);
               gp.material = gm;
-              this.ghosts.push({ mesh: gp, mat: gm, age: 0 });
+              this.ghosts.push({ mesh: gp, mat: gm, age: 0, alpha: 0.9 });
             } else {
               const gm = this.effects.createEmissiveMaterial('ghostMat', new Color3(atk.color[0], atk.color[1], atk.color[2]), 0.46);
               gm.diffuseTexture=this.sprite.silhouette();
@@ -1571,7 +1602,13 @@ export class Boss {
         if (this.comboHitsDone < atk.hits && this.comboTickTimer <= 0) {
           this.comboHitsDone += 1;
           this.comboTickTimer = 0.28;
-          this.effects.spawnSlash(this.pos, dirToPX, dirToPZ, atk.range, new Color3(atk.color[0], atk.color[1], atk.color[2]));
+          if (this.def.id === 'anekim') {
+            this.sprite.atlas.strike(this.comboHitsDone - 1);
+            this.sprite.animator.triggerAttack(dirToPX, 0.24);
+            this.spawnMirrorStrike(dirToPX, dirToPZ, atk.range, this.comboHitsDone);
+          } else {
+            this.effects.spawnSlash(this.pos, dirToPX, dirToPZ, atk.range, new Color3(atk.color[0], atk.color[1], atk.color[2]));
+          }
           this.audio.play('miss');
           if (Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) < atk.range) {
             player.takeDamage(atk.damage, this.pos.x, this.pos.z, addShake, false, 1.55);
@@ -1812,8 +1849,14 @@ export class Boss {
     for (let i = this.ghosts.length - 1; i >= 0; i--) {
       const g = this.ghosts[i];
       g.age += dt;
-      g.mat.alpha = Math.max(0, 0.48 * (1 - g.age / 0.35));
-      if (g.age >= 0.35) {
+      const duration = g.duration ?? 0.35;
+      const progress = Math.min(1, g.age / duration);
+      g.mat.alpha = (g.alpha ?? 0.48) * (1 - (g.grow ? progress ** 2 : progress));
+      if (g.grow) {
+        const scale = 0.82 + 0.38 * progress;
+        g.mesh.scaling.set(scale, scale, 1);
+      }
+      if (g.age >= duration) {
         g.mesh.dispose();
         g.mat.dispose();
         this.ghosts.splice(i, 1);
@@ -1842,11 +1885,8 @@ export class Boss {
     this.clearHazards();
     this.yarnBall.dispose();
     this.yarnTex.dispose();
-    this.cupTex.dispose();
-    this.splashTex.dispose();
-    this.dashArrowTex.dispose();
-    this.brushTex.dispose();
-    this.powderOrbTex.dispose();
+    for (const tex of this.anekimTextures.values()) tex.dispose();
+    this.anekimTextures.clear();
     this.flourishMesh.dispose();
     this.flourishMat.dispose();
     for(const tex of this.specialTextures.values())tex.dispose();
