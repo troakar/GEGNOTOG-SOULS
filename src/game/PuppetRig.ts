@@ -234,7 +234,7 @@ export class PuppetRig {
     if (headSize !== undefined) {
       this.baseHeadSize = headSize;
 
-      const ratio = headSize / this.initialHeadSize;
+      const ratio = (headSize / this.initialHeadSize) * 1.25;
       this.headPlane.scaling.set(ratio, ratio, 1);
     }
     if (headOffsetY !== undefined) {
@@ -388,11 +388,11 @@ export class PuppetRig {
         img.src = haloSvgPath;
       }
       this.haloPlane?.setEnabled(true);
-      this.headPlane.scaling.set(1.62, 1.62, 1);
+      this.headPlane.scaling.set(1.62 * 1.25, 1.62 * 1.25, 1);
       this.headPlane.position.set(0, this.baseHeadOffsetY * 0.72, -0.06);
     } else {
       this.haloPlane?.setEnabled(false);
-      const ratio = this.baseHeadSize / this.initialHeadSize;
+      const ratio = (this.baseHeadSize / this.initialHeadSize) * 1.25;
       this.headPlane.scaling.set(ratio, ratio, 1);
       this.headPlane.position.set(0, this.baseHeadOffsetY, -0.06);
     }
@@ -491,8 +491,11 @@ export class PuppetRig {
       this.animator.getState() === 'death'
         ? 0
         : Math.sin(this.animTime * 5.2) * (speedClamped > 0.1 ? 0.045 : 0.015);
-    const targetHeadY = this.flyingHeadMode ? this.baseHeadOffsetY * 0.72 : this.baseHeadOffsetY;
-    const baseHeadScale = this.flyingHeadMode ? 1.62 : this.baseHeadSize / this.initialHeadSize;
+    const targetHeadY = this.flyingHeadMode
+      ? this.baseHeadOffsetY * 0.72
+      : this.baseHeadOffsetY + 0.14;
+    const baseHeadScale =
+      (this.flyingHeadMode ? 1.62 : this.baseHeadSize / this.initialHeadSize) * 1.25;
     this.headPlane.position.set(out.headOffsetX, targetHeadY + headBob + out.headOffsetY, -0.06);
     this.headPlane.scaling.set(baseHeadScale * out.headScaleX, baseHeadScale * out.headScaleY, 1);
     this.headPlane.rotation.z =
@@ -505,7 +508,7 @@ export class PuppetRig {
 
     if (this.haloPlane && this.flyingHeadMode) {
       this.haloPlane.rotation.z += dt * 0.75;
-      const haloPulse = 1 + Math.sin(this.animTime * 4.5) * 0.06;
+      const haloPulse = (1 + Math.sin(this.animTime * 4.5) * 0.06) * 1.22;
       this.haloPlane.scaling.set(haloPulse, haloPulse, 1);
     }
 

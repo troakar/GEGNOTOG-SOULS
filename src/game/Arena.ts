@@ -156,10 +156,14 @@ export class Arena {
     const cfg=ARENA_CONFIG.camera;
     const dx=bossPos.x-playerPos.x, dz=bossPos.z-playerPos.z;
     const aspect=this.scene.getEngine().getAspectRatio(this.camera);
+    const isMobile =
+      window.matchMedia('(pointer: coarse)').matches ||
+      Math.min(window.innerWidth, window.innerHeight) <= 680;
+    const mobileZoomMult = isMobile ? 1.45 : 1.0;
     const span=Math.max(Math.abs(dx)/Math.max(1,aspect),Math.abs(dz)*.8);
     const spread=Math.min(1,Math.max(0,(span-9)/11));
     const weight=cfg.followFactor-.29*spread;
-    const desiredZoom=lockVisible ? cfg.zoom-.54*spread : 1;
+    const desiredZoom=(lockVisible ? cfg.zoom-.54*spread : 1) * mobileZoomMult;
     const lerp=1-Math.exp(-dt*6.8);
     this.zoom+=(desiredZoom-this.zoom)*(1-Math.exp(-dt*3.6));
     const x=lockVisible?playerPos.x+dx*(1-weight):0;
