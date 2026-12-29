@@ -297,6 +297,9 @@ export class Boss {
         this.showBanner(this.def.summonBanner, 3.0);
       }
     };
+    this.companion.onGiantSlam = () => {
+      this.audio.playGiantSlam();
+    };
 
     this.configure(BOSS_ROSTER[0], 1.0);
   }

@@ -298,7 +298,7 @@ export class AudioManager {
     }
 
     if (event === 'lightHit' || event === 'heavyHit') {
-      this.fallback.hit();
+      this.playPunchyHit(event === 'heavyHit');
     }
 
     const src = this.ctx.createBufferSource();
@@ -536,6 +536,97 @@ export class AudioManager {
     addTone('triangle', 146.83, 146.83, 1.15, 0.09, 0.74);
     addTone('triangle', 220.0, 220.0, 1.15, 0.085, 0.8);
     addTone('triangle', 277.18, 277.18, 1.2, 0.08, 0.86);
+  }
+
+  /**
+   * Powerful punchy boss-hit synth layered with OGG hit samples.
+   */
+  playPunchyHit(heavy: boolean): void {
+    if (this.muted || this.sfxVolume <= 0.001) return;
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running') {
+      this.fallback.hit();
+      return;
+    }
+    const ctx = this.ctx;
+    const out = this.sfxGain;
+    const t0 = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = heavy ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(heavy ? 185 : 220, t0);
+    osc.frequency.exponentialRampToValueAtTime(heavy ? 36 : 54, t0 + (heavy ? 0.24 : 0.12));
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(heavy ? 0.42 : 0.24, t0 + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + (heavy ? 0.26 : 0.13));
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = heavy ? 680 : 920;
+    osc.connect(lp).connect(g).connect(out);
+    osc.start(t0);
+    osc.stop(t0 + (heavy ? 0.28 : 0.15));
+  }
+
+  /**
+   * Massive earth-shaking slam for giant Fenrir Dante & giant 1C Mascot landings!
+   */
+  playGiantSlam(): void {
+    if (this.muted || this.sfxVolume <= 0.001) return;
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running') {
+      this.fallback.shockwave();
+      return;
+    }
+    const ctx = this.ctx;
+    const out = this.sfxGain;
+    const t0 = ctx.currentTime;
+
+    // Deep sub-bass drop
+    const sub = ctx.createOscillator();
+    const sg = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(125, t0);
+    sub.frequency.exponentialRampToValueAtTime(24, t0 + 0.62);
+    sg.gain.setValueAtTime(0.0001, t0);
+    sg.gain.linearRampToValueAtTime(0.55, t0 + 0.012);
+    sg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.66);
+    sub.connect(sg).connect(out);
+    sub.start(t0);
+    sub.stop(t0 + 0.7);
+
+    // Gritty seismic crunch
+    const crunch = ctx.createOscillator();
+    const cg = ctx.createGain();
+    const clp = ctx.createBiquadFilter();
+    crunch.type = 'sawtooth';
+    crunch.frequency.setValueAtTime(92, t0);
+    crunch.frequency.exponentialRampToValueAtTime(28, t0 + 0.42);
+    clp.type = 'lowpass';
+    clp.frequency.value = 340;
+    cg.gain.setValueAtTime(0.0001, t0);
+    cg.gain.linearRampToValueAtTime(0.32, t0 + 0.01);
+    cg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.44);
+    crunch.connect(clp).connect(cg).connect(out);
+    crunch.start(t0);
+    crunch.stop(t0 + 0.48);
+
+    // Floor rubble noise burst
+    const dur = 0.46;
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const ns = ctx.createBufferSource();
+    ns.buffer = buf;
+    const nf = ctx.createBiquadFilter();
+    nf.type = 'lowpass';
+    nf.frequency.setValueAtTime(640, t0);
+    nf.frequency.exponentialRampToValueAtTime(110, t0 + dur);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.0001, t0);
+    ng.gain.linearRampToValueAtTime(0.34, t0 + 0.015);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    ns.connect(nf).connect(ng).connect(out);
+    ns.start(t0);
+    ns.stop(t0 + dur + 0.04);
   }
 
   /**

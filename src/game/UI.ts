@@ -1,5 +1,5 @@
 import { QUALITY_NAMES } from '../config/retro';
-import { ASSETS, FACES } from '../config/assets';
+import { ASSETS, CREATURES, FACES, PROPS } from '../config/assets';
 import { BOSS_ROSTER, type BossDefinition } from '../config/bosses';
 import { LEVELS } from '../config/levels';
 import type { RetroSettings } from '../config/retro';
@@ -52,6 +52,17 @@ export class UI {
   private ticketWrapEl!: HTMLElement;
   private ticketCanvas!: HTMLCanvasElement;
   private downloadTicketBtn!: HTMLButtonElement;
+  private dioramaEl!: HTMLElement;
+  private dioramaLeftEl!: HTMLElement;
+  private dioramaPropEl!: HTMLImageElement;
+  private dioramaRightEl!: HTMLElement;
+  private dioramaBubbleEl!: HTMLElement;
+  private dioramaDisclaimerEl!: HTMLElement;
+  private introPortraitEl!: HTMLElement;
+  private introCompanionEl!: HTMLImageElement;
+  private introTextEl!: HTMLElement;
+  private dioramaMoodIdx = 0;
+  private dioramaBossKey = '';
   private glamourEl!: HTMLElement;
   private unlockBtnEl!: HTMLButtonElement;
   private lastUnlockedLimit = 1;
@@ -189,7 +200,13 @@ export class UI {
     ).join('');
 
     this.overlayRoot.innerHTML = `
-      <div class="fight-intro"></div>
+      <div class="fight-intro">
+        <div class="intro-stage">
+          <span class="intro-portrait"></span>
+          <img class="intro-companion" alt="" hidden />
+        </div>
+        <div class="intro-text"></div>
+      </div>
       <div class="glamour-overlay"><div class="glamour-tag">СДЕЛАН МАКИЯЖ</div></div>
       <div class="settings-wrap">
         <button type="button" class="settings-btn shuffle-btn" title="Шаффл · Следующий трек" aria-label="Шаффл · Следующий трек">⇄ ♪</button>
@@ -273,6 +290,17 @@ export class UI {
               ).join('')}
             </div>
           </div>
+          <div class="story-diorama" hidden>
+            <div class="diorama-actors">
+              <button type="button" class="diorama-actor diorama-left" title="Нажми для смены эмоции"></button>
+              <button type="button" class="diorama-prop-btn" title="Интерактивный объект">
+                <img class="diorama-prop" alt="" draggable="false" />
+              </button>
+              <button type="button" class="diorama-actor diorama-right" title="Нажми для смены эмоции"></button>
+            </div>
+            <div class="diorama-bubble"></div>
+            <div class="diorama-disclaimer"></div>
+          </div>
           <div class="ticket-wrap" hidden>
             <canvas class="ticket-canvas" width="900" height="680"></canvas>
           </div>
@@ -291,6 +319,9 @@ export class UI {
     shuffle.onpointerdown=e=>e.stopPropagation();
     shuffle.onclick=e=>{e.stopPropagation();this.callbacks.onShuffle();shuffle.animate([{opacity:.35},{opacity:1}],300);};
     this.intro=this.overlayRoot.querySelector('.fight-intro')!;
+    this.introPortraitEl = this.overlayRoot.querySelector('.intro-portrait')!;
+    this.introCompanionEl = this.overlayRoot.querySelector('.intro-companion')!;
+    this.introTextEl = this.overlayRoot.querySelector('.intro-text')!;
     this.glamourEl = this.overlayRoot.querySelector('.glamour-overlay')!;
     this.glamourEl.style.backgroundImage = `url('${buildGlamourFrameDataUrl()}')`;
     this.quality=this.overlayRoot.querySelector('.quality-select')!;
@@ -348,6 +379,25 @@ export class UI {
     this.ticketWrapEl = this.overlayRoot.querySelector('.ticket-wrap')!;
     this.ticketCanvas = this.overlayRoot.querySelector('.ticket-canvas')!;
     this.downloadTicketBtn = this.overlayRoot.querySelector('[data-role="download-ticket-btn"]')!;
+    this.dioramaEl = this.overlayRoot.querySelector('.story-diorama')!;
+    this.dioramaLeftEl = this.overlayRoot.querySelector('.diorama-left')!;
+    this.dioramaPropEl = this.overlayRoot.querySelector('.diorama-prop')!;
+    this.dioramaRightEl = this.overlayRoot.querySelector('.diorama-right')!;
+    this.dioramaBubbleEl = this.overlayRoot.querySelector('.diorama-bubble')!;
+    this.dioramaDisclaimerEl = this.overlayRoot.querySelector('.diorama-disclaimer')!;
+
+    const cycleMood = (e: Event) => {
+      e.stopPropagation();
+      this.callbacks.onUiClick();
+      this.dioramaMoodIdx += 1;
+      this.renderDioramaStep(this.dioramaBossKey);
+      this.dioramaEl.classList.remove('jiggle');
+      void this.dioramaEl.offsetWidth;
+      this.dioramaEl.classList.add('jiggle');
+    };
+    this.dioramaLeftEl.addEventListener('click', cycleMood);
+    this.dioramaRightEl.addEventListener('click', cycleMood);
+    this.overlayRoot.querySelector('.diorama-prop-btn')!.addEventListener('click', cycleMood);
 
     this.nameInput.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.nameInput.addEventListener('keydown', (e) => e.stopPropagation());
@@ -427,6 +477,76 @@ export class UI {
     });
   }
 
+  private renderDioramaStep(bossId: string): void {
+    const facePos = [
+      ['75% 100%', '75% 0%'], // ko / smirk
+      ['0% 66.6%', '100% 33.3%'], // wince / evilGrin
+      ['25% 66.6%', '50% 33.3%'], // shocked / roar
+      ['50% 66.6%', '0% 100%'], // confused / laugh
+    ];
+    const scenes: Record<
+      string,
+      { left: string; right: string; rightStatic?: boolean; prop: string; quips: string[]; disclaimer: string }
+    > = {
+      roma: {
+        left: FACES.roma,
+        right: FACES.dasha,
+        prop: CREATURES.dante,
+        quips: [
+          'РОМА: «Ладно, тапки всё равно были только для Данте.»',
+          'ДАНТЕ: «Я обиделся и ушёл спать в коридор.»',
+          'ДАША: «Подожди-подожди, сейчас всё перешьём…»',
+        ],
+        disclaimer: 'Дисклеймер: ни один хаски, тапок и сервер Linux в ходе съёмок не пострадали.',
+      },
+      dasha: {
+        left: FACES.dasha,
+        right: FACES.anekim,
+        prop: CREATURES.nyusya,
+        quips: [
+          'ДАША: «Шов разошёлся… Ладно, это концептуальный оверсайз.»',
+          'НЮСЯ: *осуждающе хрустит в углу*',
+          'АНЕКИМ: «Латте без нала не пробивается. Попробуй войти.»',
+        ],
+        disclaimer: 'Дисклеймер: шиншилла Нюся действует исключительно в рамках самообороны.',
+      },
+      anekim: {
+        left: FACES.anekim,
+        right: FACES.troakar,
+        prop: PROPS.santa_pigeon.path,
+        quips: [
+          'АНЕКИМ: «Я просто ухожу на перекур. Счёт за эспрессо остаётся.»',
+          'ГОЛУБЬ: *фиксирует нарушение дресс-кода*',
+          'TROAKAR: «Мы уже провели ваш документ в 26 ступенях.»',
+        ],
+        disclaimer: 'Дисклеймер: все совпадения с кофейнями, бариста и тотальной иронией случайны.',
+      },
+      troakar: {
+        left: FACES.troakar,
+        right: FACES.gognitogHead,
+        rightStatic: true,
+        prop: CREATURES.mascot1c,
+        quips: [
+          'TROAKAR: «База 1С закрыта на инвентаризацию… до 2027-го.»',
+          '1С: «ОШИБКА: НЕДОСТАТОЧНО ОЛИВЬЕ В БАЛАНСЕ.»',
+          'ГОГНИТОГ: «Ну наконец-то. Доставай наличку.»',
+        ],
+        disclaimer: 'Дисклеймер: 1С: Предприятие (Пробуждённый) не является официальной техподдержкой.',
+      },
+    };
+    const sc = scenes[bossId] ?? scenes.roma;
+    const [lp, rp] = facePos[this.dioramaMoodIdx % facePos.length];
+    this.dioramaLeftEl.style.backgroundImage = `url('${sc.left}')`;
+    this.dioramaLeftEl.style.backgroundSize = '400% 400%';
+    this.dioramaLeftEl.style.backgroundPosition = lp;
+    this.dioramaRightEl.style.backgroundImage = `url('${sc.right}')`;
+    this.dioramaRightEl.style.backgroundSize = sc.rightStatic ? 'contain' : '400% 400%';
+    this.dioramaRightEl.style.backgroundPosition = sc.rightStatic ? 'center' : rp;
+    this.dioramaPropEl.src = sc.prop;
+    this.dioramaBubbleEl.textContent = sc.quips[this.dioramaMoodIdx % sc.quips.length];
+    this.dioramaDisclaimerEl.textContent = sc.disclaimer;
+  }
+
   resetTrails(): void {
     this.hpTrailVal = 1;
     this.stamTrailVal = 1;
@@ -437,9 +557,30 @@ export class UI {
     if(this.quality.selectedIndex!==snap.quality)this.quality.selectedIndex=snap.quality;
     this.intro.hidden = snap.phase !== 'intro' && snap.phase !== 'finalPreamble';
     if (snap.phase === 'intro') {
-      this.intro.textContent = `${snap.introTitle}\n${snap.introBody}`;
+      const boss = BOSS_ROSTER.find((b) => b.id === snap.selectedBossId) ?? BOSS_ROSTER[0];
+      const frames = ['75% 0%', '0% 33.3%', '100% 33.3%', '50% 33.3%'];
+      const frame = frames[Math.floor(performance.now() / 420) % frames.length];
+      this.introPortraitEl.style.backgroundImage = `url('${boss.face}')`;
+      this.introPortraitEl.style.backgroundSize = boss.staticFace ? 'contain' : '400% 400%';
+      this.introPortraitEl.style.backgroundPosition = boss.staticFace ? 'center' : frame;
+      const compSrc = boss.hasDante
+        ? CREATURES.dante
+        : boss.hasNyusya
+          ? CREATURES.nyusya
+          : boss.hasMascot1c
+            ? CREATURES.mascot1c
+            : '';
+      this.introCompanionEl.hidden = !compSrc;
+      if (compSrc && this.introCompanionEl.src !== new URL(compSrc, location.href).href) {
+        this.introCompanionEl.src = compSrc;
+      }
+      this.introTextEl.textContent = `${snap.introTitle}\n${snap.introBody}`;
     } else if (snap.phase === 'finalPreamble') {
-      this.intro.textContent =
+      this.introPortraitEl.style.backgroundImage = `url('${FACES.gognitogHead}')`;
+      this.introPortraitEl.style.backgroundSize = 'contain';
+      this.introPortraitEl.style.backgroundPosition = 'center';
+      this.introCompanionEl.hidden = true;
+      this.introTextEl.textContent =
         'КОЛЛЕКТИВНЫЕ ВИБРАЦИИ ПРИНЯЛИ ВАС.\nРедакция GOGNITOG HOUSE с неохотой признаёт ваше право на присутствие.';
     }
     if (!this.settingsSynced) {
@@ -537,8 +678,14 @@ export class UI {
           : 'Все залы пройдены.';
       this.placardEl.hidden = true;
       this.mercyOfferEl.hidden = true;
+      this.dioramaEl.hidden = isFinalClear;
       this.ticketWrapEl.hidden = !isFinalClear;
       this.downloadTicketBtn.hidden = !isFinalClear;
+      if (!isFinalClear && this.lastPhaseRendered !== 'victory') {
+        this.dioramaBossKey = snap.selectedBossId;
+        this.dioramaMoodIdx = 0;
+        this.renderDioramaStep(this.dioramaBossKey);
+      }
       if (isFinalClear && this.lastPhaseRendered !== 'victory') {
         renderNetNalaTicket(
           this.ticketCanvas,
@@ -564,6 +711,7 @@ export class UI {
       this.placardEl.textContent = snap.deathPlacard;
       this.placardEl.hidden = false;
       this.mercyOfferEl.hidden = snap.consecutiveDeaths < 3;
+      this.dioramaEl.hidden = true;
       this.ticketWrapEl.hidden = true;
       this.downloadTicketBtn.hidden = true;
       this.endSubEl.textContent = `${snap.levelNumeral} · ${snap.levelName}`;

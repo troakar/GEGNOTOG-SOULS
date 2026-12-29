@@ -71,6 +71,7 @@ export class CreatureCompanion {
   private mascotLeapToX = 0;
   private mascotLeapToZ = 0;
   onSummon?: () => void;
+  onGiantSlam?: () => void;
 
   private readonly posOut = new Vector3();
 
@@ -385,6 +386,7 @@ export class CreatureCompanion {
           if (Math.hypot(player.pos.x - this.x, player.pos.z - this.z) < 2.45) {
             player.takeDamage(11, this.x, this.z, addShake);
           }
+          this.onGiantSlam?.();
           addShake(0.42);
         }
       } else {
@@ -520,6 +522,7 @@ export class CreatureCompanion {
           if (Math.hypot(player.pos.x - this.x, player.pos.z - this.z) < 2.85) {
             player.takeDamage(12, this.x, this.z, addShake);
           }
+          this.onGiantSlam?.();
           addShake(0.46);
           this.mascotLeapCooldown = 2.75;
         }
