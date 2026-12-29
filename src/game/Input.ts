@@ -49,19 +49,10 @@ export class Input {
     this.controlsRoot = controlsRoot;
     this.onFirstGesture = onFirstGesture;
 
-    this.touchEnabled = this.detectTouch();
+    this.touchEnabled = true;
     this.buildMobileUI();
     this.bindKeyboardAndMouse();
     this.updateTouchVisibility();
-  }
-
-  private detectTouch(): boolean {
-    if (typeof window === 'undefined') return false;
-    return (
-      'ontouchstart' in window ||
-      navigator.maxTouchPoints > 0 ||
-      window.matchMedia('(pointer: coarse)').matches
-    );
   }
 
   private buildMobileUI(): void {
@@ -147,7 +138,7 @@ export class Input {
 
     this.healCountBadgeEl = document.createElement('span');
     this.healCountBadgeEl.className = 'btn-heal-count';
-    this.healCountBadgeEl.textContent = '5';
+    this.healCountBadgeEl.textContent = '4';
     healBtn.appendChild(this.healCountBadgeEl);
 
     const bindButton = (

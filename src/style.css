@@ -189,7 +189,7 @@ body,
   left: 50%;
   bottom: max(18px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  width: min(72vw, 720px);
+  width: min(52vw, 640px);
 }
 
 .boss-header {
@@ -457,6 +457,7 @@ body,
 .action-btn {
   pointer-events: auto;
   touch-action: none;
+  cursor: pointer;
   border-radius: 50%;
   border: 2px solid rgba(213, 180, 112, 0.65);
   background: radial-gradient(circle at 35% 30%, rgba(56, 38, 22, 0.75), rgba(14, 10, 8, 0.82));
