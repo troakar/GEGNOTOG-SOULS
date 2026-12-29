@@ -148,7 +148,7 @@ export class Boss {
   readonly sprite: PuppetRig;
   readonly pos = new Vector3();
 
-  def: BossDefinition = BOSS_ROSTER[4];
+  def: BossDefinition = BOSS_ROSTER[0];
   maxHp: number = BOSS_CONFIG.maxHp;
   hp: number = BOSS_CONFIG.maxHp;
   phase: 1 | 2 = 1;

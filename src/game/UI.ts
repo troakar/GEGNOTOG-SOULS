@@ -133,7 +133,7 @@ export class UI {
             <div class="ds-bar-fill ds-stam-fill" data-role="stam-fill"></div>
           </div>
           <div class="weapon-bar">
-            <button type="button" class="wep-btn" data-wep="sword">[1] ⚔ МЕЧ</button>
+            <button type="button" class="wep-btn" data-wep="sword">[1] 👊 РУКОПАШКА</button>
             <button type="button" class="wep-btn" data-wep="gun">[2] ПУЛЕМЁТ</button>
           </div>
           <div class="mercy-active-badge" hidden></div>
@@ -268,7 +268,7 @@ export class UI {
 
           <button type="button" class="ds-btn" data-role="start-btn">В БОЙ</button>
           <div class="controls-legend">
-            <span><b>PC:</b> WASD · Space Перекат · ЛКМ/J Атака · 1/2/Tab Меч/Пулемёт · E Оливье</span>
+            <span><b>PC:</b> WASD · Space Перекат · ЛКМ/J Атака · 1/2/Tab Рукопашка/Пулемёт · E Оливье</span>
             <span><b>Mobile:</b> Джойстик + Кнопки (горизонтальный экран)</span>
           </div>
         </div>

@@ -10,7 +10,7 @@ import {
   TransformNode,
   Vector3,
 } from '@babylonjs/core';
-import { FighterAtlas, costumes, loadSheet, selectCell } from './FighterAtlas';
+import { FighterAtlas, costumes, loadFaceTex, loadSheet, selectCell } from './FighterAtlas';
 import type { BodyStyleConfig } from '../config/bosses';
 import type { FaceExpression } from './CharacterSprite';
 import {
@@ -80,13 +80,13 @@ export class PuppetRig {
   private readonly bodyPlane: Mesh;
   private readonly bodyMat: StandardMaterial;
   private bodyTex: Texture;
-  private walkTex: Texture;
+  private walkTex: Texture | null = null;
   readonly atlas = new FighterAtlas();
 
   private readonly headPlane: Mesh;
   private readonly headMat: StandardMaterial;
   private headTex: Texture;
-  private readonly rearTex: Texture | null;
+  private rearTex: Texture | null = null;
 
   private haloPlane: Mesh | null = null;
   private haloMat: StandardMaterial | null = null;
@@ -153,7 +153,6 @@ export class PuppetRig {
     this.animGroup.parent = this.billboard;
 
     this.bodyTex = loadSheet(scene, costumes[this.style.outfit]);
-    this.walkTex = loadSheet(scene, costumes[this.style.outfit] + '_walk');
     selectCell(this.bodyTex, this.atlas.frame, 4);
     this.bodyMat = new StandardMaterial(`${options.name}_body_mat`, scene);
     this.bodyMat.diffuseTexture = this.bodyTex;
@@ -177,11 +176,10 @@ export class PuppetRig {
     this.bodyPlane.material = this.bodyMat;
 
     // Photographic head billboard (unlit = zero double-lighting blowout!)
-    this.rearTex = this.isHero ? null : loadSheet(scene, 'rear_heads');
-    this.headTex = this.isHero ? loadSheet(scene, 'mask') : new Texture(options.faceSheetPath, scene);
-    this.headTex.hasAlpha = true;
-    this.headTex.uScale = this.staticFace ? 1 : 0.25;
-    this.headTex.vScale = this.staticFace ? 1 : 0.25;
+    this.rearTex = null;
+    this.headTex = this.isHero
+      ? loadSheet(scene, 'mask')
+      : loadFaceTex(scene, options.faceSheetPath, this.staticFace);
     this.headMat = new StandardMaterial(`${options.name}_head_mat`, scene);
     this.headMat.diffuseTexture = this.headTex;
     this.headMat.emissiveTexture = this.headTex;
@@ -227,13 +225,9 @@ export class PuppetRig {
 
   setBodyStyle(style: BodyStyleConfig, scale?: number, headSize?: number, headOffsetY?: number): void {
     if (costumes[style.outfit] !== costumes[this.style.outfit]) {
-      const old = this.bodyTex;
-      const oldWalk = this.walkTex;
       this.bodyTex = loadSheet(this.scene, costumes[style.outfit]);
-      this.walkTex = loadSheet(this.scene, costumes[style.outfit] + '_walk');
+      this.walkTex = null; // lazy-loaded from cache on first depth-walk frame
       this.bodyMat.diffuseTexture = this.bodyMat.emissiveTexture = this.bodyTex;
-      old.dispose();
-      oldWalk.dispose();
     }
     this.style = style;
     if (scale !== undefined) {
@@ -259,15 +253,10 @@ export class PuppetRig {
 
   setFaceSheet(faceSheetPath: string, staticFace = false): void {
     this.staticFace = staticFace;
-    const oldTex = this.headTex;
-    const newTex = new Texture(faceSheetPath, this.scene);
-    newTex.hasAlpha = true;
-    newTex.uScale = this.staticFace ? 1 : 0.25;
-    newTex.vScale = this.staticFace ? 1 : 0.25;
+    const newTex = loadFaceTex(this.scene, faceSheetPath, this.staticFace);
     this.headTex = newTex;
     this.headMat.diffuseTexture = newTex;
     this.headMat.emissiveTexture = newTex;
-    oldTex.dispose();
     this.setExpression(this.currentExpression);
   }
 
@@ -497,7 +486,10 @@ export class PuppetRig {
     // The front/back sheets are not mirrored, including asymmetric clothing.
     const sign = depth ? 1 : this.facingSign;
     this.bodyPlane.scaling.x = sign * this.bodyPlane.scaling.y;
-    const visibleBody = this.flyingHeadMode ? this.silhouette() : depth ? this.walkTex : this.bodyTex;
+    if (depth && !this.walkTex) {
+      this.walkTex = loadSheet(this.scene, costumes[this.style.outfit] + '_walk');
+    }
+    const visibleBody = this.flyingHeadMode ? this.silhouette() : depth && this.walkTex ? this.walkTex : this.bodyTex;
     if (!this.flyingHeadMode) {
       selectCell(visibleBody, depth ? frame - 16 : frame, 4, depth ? 2 : 4);
       if (this.bodyMat.diffuseTexture !== visibleBody) {
@@ -506,8 +498,10 @@ export class PuppetRig {
     }
     if (this.isHero) selectCell(this.headTex, this.atlas.mask, 3);
 
-    // Expressions can change while the actor looks away. Keep the front
-    // sheet live and swap both material channels when the actor turns.
+    // Lazy-load shared rear_heads sheet only when a boss first turns away from camera
+    if (!this.flyingHeadMode && !this.isHero && !this.rearTex && (frame === 3 || this.atlas.rearWalk || frame === 9)) {
+      this.rearTex = loadSheet(this.scene, 'rear_heads');
+    }
     const rear = !this.flyingHeadMode && this.rearTex &&
       this.atlas.selectRear(this.rearTex, this.style.outfit, this.facingSign) ? this.rearTex : null;
     const visibleHead = rear ?? this.headTex;
@@ -590,12 +584,9 @@ export class PuppetRig {
 
   dispose(): void {
     this.afterimages.dispose();
-    this.bodyTex.dispose();
-    this.walkTex.dispose();
+    // Shared fighter/face textures are cached per-scene in FighterAtlas.ts
     this.bodyMat.dispose();
     this.bodyPlane.dispose();
-    this.rearTex?.dispose();
-    this.headTex.dispose();
     this.headMat.dispose();
     this.headPlane.dispose();
     this.haloTex?.dispose();

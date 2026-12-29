@@ -13,11 +13,40 @@ export const costumes = {
 // Same row ordering as the fitting room. Left, straight back, right.
 const rearRows = { roma: 0, dasha: 1, troakar: 2, anekim: 3, gognitog: 4 } as const;
 
+// Per-Scene shared texture cache so switching bosses or restarting fights NEVER re-fetches or re-decodes sheets!
+const sheetCache = new WeakMap<Scene, Map<string, Texture>>();
+const faceCache = new WeakMap<Scene, Map<string, Texture>>();
+
 export function loadSheet(scene: Scene, name: string): Texture {
+  let map = sheetCache.get(scene);
+  if (!map) {
+    map = new Map();
+    sheetCache.set(scene, map);
+  }
+  const cached = map.get(name);
+  if (cached) return cached;
   const tex = new Texture(assetPath('assets/fighters/' + name + '.webp'), scene,
     true, true, Texture.BILINEAR_SAMPLINGMODE);
   tex.hasAlpha = true;
   tex.wrapU = tex.wrapV = Texture.CLAMP_ADDRESSMODE;
+  map.set(name, tex);
+  return tex;
+}
+
+export function loadFaceTex(scene: Scene, path: string, staticFace = false): Texture {
+  let map = faceCache.get(scene);
+  if (!map) {
+    map = new Map();
+    faceCache.set(scene, map);
+  }
+  const key = `${path}|${staticFace ? 1 : 0}`;
+  const cached = map.get(key);
+  if (cached) return cached;
+  const tex = new Texture(path, scene);
+  tex.hasAlpha = true;
+  tex.uScale = staticFace ? 1 : 0.25;
+  tex.vScale = staticFace ? 1 : 0.25;
+  map.set(key, tex);
   return tex;
 }
 

@@ -4,6 +4,7 @@ import { BOSS_CONFIG, MACHINE_GUN_CONFIG, PLAYER_CONFIG } from '../config/entiti
 import { initialQuality } from '../config/retro';
 import { LEVELS, seeded } from '../config/levels';
 import { Arena } from './Arena';
+import { AssetOrchestrator } from './AssetOrchestrator';
 import { AudioManager } from './AudioManager';
 import { Boss } from './Boss';
 import { Effects } from './Effects';
@@ -24,6 +25,7 @@ export class Game {
   private readonly engine: Engine;
   private readonly scene: Scene;
   private readonly arena: Arena;
+  private readonly assets = new AssetOrchestrator();
   private readonly effects: Effects;
   private readonly audio: AudioManager;
   private readonly ps1: PS1Renderer;
@@ -143,6 +145,7 @@ export class Game {
         const found = BOSS_ROSTER.find((b) => b.id === bossId);
         if (found) {
           this.selectedBoss = found;
+          this.assets.prefetchBoss(this.scene, found.id);
           this.manualLevelChosen = false;
           this.levelIndex = this.homeArenaForBoss(found.id);
           this.applyLevelAndBoss();
@@ -202,6 +205,7 @@ export class Game {
     });
 
     this.applyLevelAndBoss();
+    this.assets.startBackgroundPrefetch(this.scene);
 
     window.addEventListener('resize', () => {
       this.ps1.onResize();

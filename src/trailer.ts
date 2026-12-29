@@ -585,7 +585,7 @@ export function startTrailerMode(
   const montageStages = [
     { lvl: 0, boss: 'roma', label: '5 БОССОВ · 6 АРЕН', col: '#42b8ff' },
     { lvl: 1, boss: 'dasha', label: '96 ФОТО-ПОЗ И АНИМАЦИИ', col: '#ff5c8a' },
-    { lvl: 2, boss: 'anekim', label: 'МЕЧ И ПУЛЕМЁТ', col: '#46e09e' },
+    { lvl: 2, boss: 'anekim', label: 'РУКОПАШКА И ПУЛЕМЁТ', col: '#46e09e' },
     { lvl: 3, boss: 'troakar', label: '3D ПРЯЖА И ФАМИЛЬЯРЫ', col: '#c98aff' },
     { lvl: 4, boss: 'gognitog', label: 'ПРЕРЫВАЙ ХИЛКИ БОССА', col: '#6eff9c' },
     { lvl: 5, boss: 'gognitog', label: 'ДОСТУП ЗАКРЫТ', col: '#ff3b2f' },

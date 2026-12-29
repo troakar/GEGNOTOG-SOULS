@@ -124,7 +124,7 @@ export class Input {
     const wepBtn = this.makeActionButton('btn-wep', 'WEP', '⇄');
     const healBtn = this.makeActionButton('btn-heal', '', '');
     const rollBtn = this.makeActionButton('btn-roll', 'ROLL', '↺');
-    const attackBtn = this.makeActionButton('btn-attack', 'ATK', '⚔');
+    const attackBtn = this.makeActionButton('btn-attack', 'ATK', '👊');
 
     this.attackSymbolEl = attackBtn.querySelector('.action-symbol')!;
     this.attackLabelEl = attackBtn.querySelector('.action-label')!;
@@ -300,7 +300,7 @@ export class Input {
       this.attackSymbolEl.textContent = '🔥';
       this.attackLabelEl.textContent = 'FIRE';
     } else {
-      this.attackSymbolEl.textContent = '⚔';
+      this.attackSymbolEl.textContent = '👊';
       this.attackLabelEl.textContent = 'ATK';
     }
   }
