@@ -1335,8 +1335,12 @@ body,
   color: #fff3d2;
 }
 
-.greeting-dock {
+.greeting-overlay.visible .greeting-dock {
   pointer-events: auto;
+}
+
+.greeting-dock {
+  pointer-events: none;
   display: flex;
   flex-direction: column;
   align-items: center;
