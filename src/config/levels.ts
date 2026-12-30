@@ -1,4 +1,5 @@
 import type { BossDefinition } from './bosses';
+import { IS_GELYA } from './secretGelyaRoute';
 
 export interface LevelConfig {
   id: string;
@@ -74,3 +75,9 @@ export function seeded(seed: number) {
     return seed / 4294967296;
   };
 }
+
+if (IS_GELYA) LEVELS.push({
+  id:'onega_solar',numeral:'☼',name:'ОНЕГА · БЕЛОЕ МОРЕ',defaultBossId:'gelya',hpMult:1,
+  floor:'#e3c3cf',wall:'#98daf5',fog:'#c0e8fa',density:.004,sky:'#def8ff',sun:'#fff0af',
+  glow:'#ff8bc5',grade:'#ffffff',sides:20,pattern:'concrete',pool:[],anchors:[]
+});

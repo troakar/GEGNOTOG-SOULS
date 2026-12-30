@@ -62,6 +62,20 @@ export class Scenery {
 
   constructor(scene:Scene, level:LevelConfig, seed:number, quality:number, key:DirectionalLight,
     floor:StandardMaterial, wall:StandardMaterial, trim:StandardMaterial) {
+    if(level.id==='onega_solar'){
+      key.direction.set(-.35,-1,.38); key.intensity=1.05;
+      floor.diffuseTexture=surface(scene,level,false);
+      floor.specularColor=Color3.Black();
+      const ground=MeshBuilder.CreateGround('onegaPromenade',{width:48,height:48},scene);
+      ground.material=floor; this.meshes.push(ground);
+      const pano=MeshBuilder.CreatePlane('onegaWhiteSea',{width:60,height:33.75},scene);
+      pano.position.set(0,12.7,21); pano.isPickable=false;
+      const mat=new StandardMaterial('onegaBackdrop',scene);
+      mat.diffuseTexture=mat.emissiveTexture=new Texture(assetPath('assets/secret/gel/onega.webp'),scene);
+      mat.diffuseColor=Color3.Black();mat.emissiveColor=Color3.White();mat.disableLighting=true;mat.backFaceCulling=false;mat.fogEnabled=false;
+      pano.material=mat;this.materials.push(mat);this.meshes.push(pano);
+      return;
+    }
     const rand=seeded(seed);
     const lit=quality>0, ultra=quality===2;
     const museum=level.pattern==='stone', park=level.pattern==='ice', desert=level.pattern==='sand';

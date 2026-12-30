@@ -3,6 +3,7 @@ import { BOSS_ROSTER, type BossDefinition } from '../config/bosses';
 import { BOSS_CONFIG, MACHINE_GUN_CONFIG, PLAYER_CONFIG } from '../config/entities';
 import { initialQuality } from '../config/retro';
 import { LEVELS, seeded } from '../config/levels';
+import { IS_GELYA } from '../config/secretGelyaRoute';
 import { Arena } from './Arena';
 import { AssetOrchestrator } from './AssetOrchestrator';
 import { AudioManager } from './AudioManager';
@@ -35,7 +36,7 @@ export class Game {
   private readonly ui: UI;
 
   private phase: GamePhase = 'title';
-  private levelIndex = 0;
+  private levelIndex = IS_GELYA ? LEVELS.findIndex(l=>l.id==='onega_solar') : 0;
   private arenaIndex = 0;
   private lastArena = -1;
   private seed = Number(new URLSearchParams(location.search).get('seed') ?? Date.now()) >>> 0;
@@ -44,7 +45,7 @@ export class Game {
   private finalPreambleEnd = 0;
   private introTitle = '';
   private introBody = '';
-  private selectedBoss: BossDefinition = BOSS_ROSTER[0];
+  private selectedBoss: BossDefinition = IS_GELYA ? BOSS_ROSTER.find(b=>b.id==='gelya')! : BOSS_ROSTER[0];
   private hitstopTimer = 0;
 
   private playerName = 'БЕЗЫМЯННЫЙ';
@@ -121,6 +122,7 @@ export class Game {
         this.startFight();
       },
       onNextLevel: () => {
+        if (IS_GELYA) return;
         this.audio.unlock();
         this.audio.play('uiSelect');
         const curIdx = PROGRESSION_ORDER.indexOf(this.selectedBoss.id);
@@ -142,7 +144,7 @@ export class Game {
       },
       onSelectBoss: (bossId) => {
         this.audio.unlock();
-        const found = BOSS_ROSTER.find((b) => b.id === bossId);
+        const found = BOSS_ROSTER.find((b) => b.id === bossId && (IS_GELYA ? b.id==='gelya' : b.id!=='gelya'));
         if (found) {
           this.selectedBoss = found;
           this.assets.prefetchBoss(this.scene, found.id);
@@ -152,6 +154,7 @@ export class Game {
         }
       },
       onSelectLevel: (idx) => {
+        if (IS_GELYA && LEVELS[idx]?.id !== 'onega_solar') return;
         this.audio.unlock();
         this.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, idx));
         this.manualLevelChosen = true;
@@ -234,6 +237,7 @@ export class Game {
 
   private homeArenaForBoss(id: BossDefinition['id']): number {
     switch (id) {
+      case 'gelya': return LEVELS.findIndex(l=>l.id==='onega_solar');
       case 'roma':
         return 0; // I · Квартира на Удельной
       case 'dasha':
@@ -276,8 +280,8 @@ export class Game {
     this.glamourTimer = 0;
     this.attempts = Math.max(1, this.totalDeaths + 1);
     const stageCard = STAGE_INTROS.find((s) => s.bossId === this.selectedBoss.id) ?? STAGE_INTROS[0];
-    this.introTitle = stageCard.title;
-    this.introBody = `${stageCard.lines.join('\n')}\n\n${this.selectedBoss.name} — ${this.selectedBoss.introQuote}`;
+    this.introTitle = IS_GELYA ? 'СЕКРЕТНАЯ ВСТРЕЧА — ОНЕГА · БЕЛОЕ МОРЕ' : stageCard.title;
+    this.introBody = IS_GELYA ? this.selectedBoss.introQuote : `${stageCard.lines.join('\n')}\n\n${this.selectedBoss.name} — ${this.selectedBoss.introQuote}`;
     this.phase = 'intro';
     this.introEnd = performance.now() + 2800;
     this.input.setPlaying(false);

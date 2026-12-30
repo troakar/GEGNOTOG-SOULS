@@ -72,7 +72,7 @@ export const STAGE_INTROS: readonly StageIntroCard[] = [
   },
 ] as const;
 
-export const PROGRESSION_ORDER = ['roma', 'dasha', 'anekim', 'troakar', 'gognitog'] as const;
+export const PROGRESSION_ORDER: readonly import('../config/bosses').BossDefinition['id'][] = ['roma', 'dasha', 'anekim', 'troakar', 'gognitog'];
 
 export interface MuseumDeathCard {
   headline: string;

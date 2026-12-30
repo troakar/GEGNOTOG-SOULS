@@ -1,6 +1,7 @@
 import { QUALITY_NAMES } from '../config/retro';
 import { ASSETS, CREATURES, FACES, PROPS } from '../config/assets';
 import { BOSS_ROSTER, type BossDefinition } from '../config/bosses';
+import { IS_GELYA } from '../config/secretGelyaRoute';
 import { LEVELS } from '../config/levels';
 import type { RetroSettings } from '../config/retro';
 import { glamourFrameUrl } from './AnekimArt';
@@ -182,7 +183,7 @@ export class UI {
       this.callbacks.onSelectWeapon('gun');
     });
 
-    const bossCardsHtml = BOSS_ROSTER.map(
+    const bossCardsHtml = BOSS_ROSTER.filter(b => !IS_GELYA || b.id==='gelya').map(
       (boss) => `
         <button type="button" class="hero-card" data-boss="${boss.id}" style="--hero-accent: ${boss.accent}">
           <span class="hero-portrait" style="background-image: url('${boss.face}'); background-size: ${boss.staticFace ? 'contain' : '400% 400%'}; background-position: ${boss.staticFace ? 'center' : '0% 0%'}"></span>
@@ -192,7 +193,7 @@ export class UI {
     ).join('');
 
     const levelTabsHtml = LEVELS.map(
-      (lvl, idx) => `
+      (lvl, idx) => IS_GELYA && lvl.id!=='onega_solar' ? '' : `
         <button type="button" class="level-tab" data-level="${idx}">
           <span class="level-num">${lvl.numeral}</span>
           <span class="level-title">${lvl.name}</span>
@@ -676,23 +677,24 @@ export class UI {
     if (snap.phase === 'victory') {
       const stagePos = PROGRESSION_ORDER.indexOf(snap.selectedBossId);
       const isFinalClear = snap.selectedBossId === 'gognitog';
+      const secretClear = snap.selectedBossId === 'gelya';
       const nextStage = !isFinalClear && stagePos >= 0 ? STAGE_INTROS[stagePos + 1] : null;
       this.endOverlay.classList.add('victory');
       this.endOverlay.classList.remove('defeat');
-      this.endTitleEl.textContent = isFinalClear
+      this.endTitleEl.textContent = secretClear ? 'СОЛНЕЧНАЯ ДЕВУШКА ПОВЕРЖЕНА' : isFinalClear
         ? 'ГОГНИТОГ ПОВЕРЖЕНА'
         : 'ЭТАП ПРОЙДЕН';
-      this.endSubEl.textContent = isFinalClear
+      this.endSubEl.textContent = secretClear ? 'Онега пережила ещё один солнечный день.' : isFinalClear
         ? '«Администрация с крайним неудовольствием фиксирует ваш допуск. С наступающим, сука.»'
         : nextStage
           ? `${nextStage.title} — ${nextStage.lines[0]}`
           : 'Все залы пройдены.';
       this.placardEl.hidden = true;
       this.mercyOfferEl.hidden = true;
-      this.dioramaEl.hidden = isFinalClear;
+      this.dioramaEl.hidden = isFinalClear || secretClear;
       this.ticketWrapEl.hidden = !isFinalClear;
       this.downloadTicketBtn.hidden = !isFinalClear;
-      if (!isFinalClear && this.lastPhaseRendered !== 'victory') {
+      if (!isFinalClear && !secretClear && this.lastPhaseRendered !== 'victory') {
         this.dioramaBossKey = snap.selectedBossId;
         this.dioramaMoodIdx = 0;
         this.renderDioramaStep(this.dioramaBossKey);

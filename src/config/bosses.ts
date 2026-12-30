@@ -1,4 +1,5 @@
-import { FACES } from './assets';
+import { FACES, assetPath } from './assets';
+import { IS_GELYA } from './secretGelyaRoute';
 
 export type PuppetOutfit =
   | 'knight'
@@ -23,6 +24,7 @@ export interface BodyStyleConfig {
 }
 
 export type BossAttackDef =
+  | { type: 'solarStrike'; name: string; telegraph: number; recovery: number; damage: number; color: [number, number, number]; radius: number; duration: number }
   | {
       type: 'volley';
       name: string;
@@ -34,7 +36,7 @@ export type BossAttackDef =
       countP2: number;
       spreadRad: number;
       speed: number;
-      spriteKind: 'tangerine' | 'yarn' | 'pill' | 'statue' | 'needle' | 'tarot' | 'powderOrb';
+      spriteKind: 'tangerine' | 'yarn' | 'pill' | 'statue' | 'needle' | 'tarot' | 'powderOrb' | 'creeper';
       stagger?: number;
       returns?: boolean;
       rain?: boolean;
@@ -124,7 +126,7 @@ export type BossAttackDef =
     };
 
 export interface BossDefinition {
-  id: 'roma' | 'dasha' | 'troakar' | 'anekim' | 'gognitog';
+  id: 'roma' | 'dasha' | 'troakar' | 'anekim' | 'gognitog' | 'gelya';
   name: string;
   title: string;
   phase2Title: string;
@@ -582,3 +584,26 @@ export const PLAYER_GUNNER_STYLE: BodyStyleConfig = {
   trim: '#f0c858',
   skin: '#e0bfa8',
 };
+
+if (IS_GELYA) {
+  BOSS_ROSTER.push({
+    id:'gelya', name:'ГЕЛЯ', title:'ГЕЛЯ — SOLARPUNK GIRL', phase2Title:'ГЕЛЯ — ДОЧЬ ЯРИЛЫ',
+    face:assetPath('assets/secret/gel/heads.webp'), accent:'#ffcf56',
+    maxHp:780, moveSpeed:3.8, moveSpeedP2:4.7, scale:0.94, headSize:1.55, headOffsetY:3.8,
+    introQuote:'«Я ♥ Онегу. А ты готов к солнечному удару?»',
+    cardBio:'Секретная резидентка Белого моря. Солнечная энергия, криперы и Tumblr.',
+    victoryQuote:'«Онега пережила ещё один солнечный день.»', phase2Banner:'ЯРИЛО, ВСТАВАЙ!',
+    body:{outfit:'street',torsoWidth:52,torsoHeight:96,limbLength:56,limbWidth:16,primary:'#141416',secondary:'#222328',accent:'#ffd35e',trim:'#f9edb8',skin:'#e8c4aa'},
+    attacks:[
+      {type:'beam',name:'СОЛНЕЧНЫЙ ЛУЧ',telegraphTrack:.72,telegraphLock:.44,duration:.85,recovery:.85,damage:14,color:[1,.8,.2],sweepRad:.4,width:1.7},
+      {type:'volley',name:'КРИПЕРОАТАКА: TUMBLR ERA',telegraph:1.25,recovery:.9,damage:13,color:[.9,.45,1],count:2,countP2:2,spreadRad:.64,speed:5.7,spriteKind:'creeper',stagger:.26},
+      {type:'solarStrike',name:'ЯРИЛО — СОЛНЦЕ СМОТРИТ НА ТЕБЯ',telegraph:1.6,recovery:1.15,damage:15,color:[1,.82,.16],radius:2.55,duration:1.04},
+      {type:'radialWave',name:'СОЛНЕЧНАЯ ВСПЫШКА',telegraph:1.1,recovery:.8,damage:15,color:[1,.88,.25],rings:1,speed:9,maxRadius:10},
+    ],
+    finale:[
+      {type:'solarStrike',name:'ЯРИЛО — БЕЛЫЕ НОЧИ',telegraph:1.25,recovery:.85,damage:18,color:[1,.9,.35],radius:2.9,duration:1.25},
+      {type:'volley',name:'КРИПЕРОАТАКА: TUMBLR ERA',telegraph:1.0,recovery:.72,damage:15,color:[.9,.45,1],count:2,countP2:2,spreadRad:.8,speed:6.5,spriteKind:'creeper',stagger:.22},
+      {type:'beam',name:'ПОЛЯРНЫЙ СОЛНЕЧНЫЙ ЛУЧ',telegraphTrack:.6,telegraphLock:.4,duration:1.0,recovery:.8,damage:16,color:[1,.88,.22],sweepRad:.75,width:1.8}
+    ]
+  });
+}
