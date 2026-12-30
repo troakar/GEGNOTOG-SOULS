@@ -2,7 +2,16 @@
 import { assetPath } from '../config/assets';
 import { loadAnekimSprite, TAROT_ART } from './AnekimArt';
 
-export type Special = 'needle'|'tarot'|'pill'|'statue';
+export type Special = 'needle'|'tarot'|'pill'|'statue'|'juicyBag';
+
+export const ESYA_BAGS = ['juicy_pink', 'juicy_black', 'juicy_leopard'] as const;
+export type EsyaSprite = typeof ESYA_BAGS[number] | 'juicy_slash';
+export function loadEsyaSprite(scene: Scene, name: EsyaSprite): Texture {
+  const tex = new Texture(assetPath('assets/esya/' + name + '.webp'), scene, true, true, Texture.BILINEAR_SAMPLINGMODE);
+  tex.hasAlpha = true;
+  tex.wrapU = tex.wrapV = Texture.CLAMP_ADDRESSMODE;
+  return tex;
+}
 
 function safeRoundRect(
   c: CanvasRenderingContext2D,
@@ -27,6 +36,7 @@ function safeRoundRect(
 
 // Textures shared by all missiles of the same kind for the whole run.
 export function makeMissile(scene:Scene,kind:Special,index:number):Texture {
+  if (kind === 'juicyBag') return loadEsyaSprite(scene, ESYA_BAGS[((index % 3) + 3) % 3]);
   if(kind==='statue'){
     const statue=new Texture(assetPath('assets/arena/pharaoh.png'),scene);
     statue.hasAlpha=true;

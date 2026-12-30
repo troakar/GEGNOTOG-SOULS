@@ -184,9 +184,9 @@ export class UI {
 
     const bossCardsHtml = BOSS_ROSTER.map(
       (boss) => `
-        <button type="button" class="hero-card" data-boss="${boss.id}" style="--hero-accent: ${boss.accent}">
+        <button type="button" class="hero-card${boss.id === 'esya' ? ' secret-boss' : ''}" data-boss="${boss.id}" style="--hero-accent: ${boss.accent}">
           <span class="hero-portrait" style="background-image: url('${boss.face}'); background-size: ${boss.staticFace ? 'contain' : '400% 400%'}; background-position: ${boss.staticFace ? 'center' : '0% 0%'}"></span>
-          <span class="hero-name">${boss.name}</span>
+          <span class="hero-name">${boss.name}</span>${boss.id === 'esya' ? '<span class="secret-tag">SECRET</span>' : ''}
         </button>
       `,
     ).join('');
@@ -676,23 +676,24 @@ export class UI {
     if (snap.phase === 'victory') {
       const stagePos = PROGRESSION_ORDER.indexOf(snap.selectedBossId);
       const isFinalClear = snap.selectedBossId === 'gognitog';
+      const isSecretClear = snap.selectedBossId === 'esya';
       const nextStage = !isFinalClear && stagePos >= 0 ? STAGE_INTROS[stagePos + 1] : null;
       this.endOverlay.classList.add('victory');
       this.endOverlay.classList.remove('defeat');
       this.endTitleEl.textContent = isFinalClear
         ? 'ГОГНИТОГ ПОВЕРЖЕНА'
-        : 'ЭТАП ПРОЙДЕН';
+        : isSecretClear ? 'СЕКРЕТНЫЙ БОСС ПОВЕРЖЕН' : 'ЭТАП ПРОЙДЕН';
       this.endSubEl.textContent = isFinalClear
         ? '«Администрация с крайним неудовольствием фиксирует ваш допуск. С наступающим, сука.»'
         : nextStage
           ? `${nextStage.title} — ${nextStage.lines[0]}`
-          : 'Все залы пройдены.';
+          : isSecretClear ? (selectedBossObj?.victoryQuote ?? '') : 'Все залы пройдены.';
       this.placardEl.hidden = true;
       this.mercyOfferEl.hidden = true;
-      this.dioramaEl.hidden = isFinalClear;
+      this.dioramaEl.hidden = isFinalClear || isSecretClear;
       this.ticketWrapEl.hidden = !isFinalClear;
       this.downloadTicketBtn.hidden = !isFinalClear;
-      if (!isFinalClear && this.lastPhaseRendered !== 'victory') {
+      if (!isFinalClear && !isSecretClear && this.lastPhaseRendered !== 'victory') {
         this.dioramaBossKey = snap.selectedBossId;
         this.dioramaMoodIdx = 0;
         this.renderDioramaStep(this.dioramaBossKey);

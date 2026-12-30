@@ -227,6 +227,7 @@ export class PuppetRig {
     if (costumes[style.outfit] !== costumes[this.style.outfit]) {
       this.bodyTex = loadSheet(this.scene, costumes[style.outfit]);
       this.walkTex = null; // lazy-loaded from cache on first depth-walk frame
+      this.rearTex = null;
       this.bodyMat.diffuseTexture = this.bodyMat.emissiveTexture = this.bodyTex;
     }
     this.style = style;
@@ -422,6 +423,21 @@ export class PuppetRig {
     }
   }
 
+  /** Hand sockets sampled from Esya's actual photographic pose tiles. */
+  getEsyaGripPoint(): Vector3 | null {
+    if (this.style.outfit !== 'esya') return null;
+    const sockets: Record<number, readonly [number, number]> = {
+      8: [110, 165], 9: [267, 67], 10: [292, 72], 11: [176, 10],
+    };
+    const socket = sockets[this.atlas.frame];
+    if (!socket) return null;
+    const [x, y] = socket;
+    return Vector3.TransformCoordinates(
+      new Vector3((x / 320 - 0.5) * this.bodyWidth, (0.5 - y / 320) * this.bodyHeight, -0.08),
+      this.bodyPlane.computeWorldMatrix(true),
+    );
+  }
+
   setAlpha(alpha: number): void {
     this.currentAlpha = Math.max(0, Math.min(1, alpha));
     this.bodyMat.alpha = this.currentAlpha;
@@ -500,12 +516,22 @@ export class PuppetRig {
 
     // Lazy-load shared rear_heads sheet only when a boss first turns away from camera
     if (!this.flyingHeadMode && !this.isHero && !this.rearTex && (frame === 3 || this.atlas.rearWalk || frame === 9)) {
-      this.rearTex = loadSheet(this.scene, 'rear_heads');
+      this.rearTex = loadSheet(this.scene, this.style.outfit === 'esya' ? 'esya_rear' : 'rear_heads');
     }
     const rear = !this.flyingHeadMode && this.rearTex &&
       this.atlas.selectRear(this.rearTex, this.style.outfit, this.facingSign) ? this.rearTex : null;
     const visibleHead = rear ?? this.headTex;
     const matriarch = this.style.outfit === 'matriarch';
+    const esya = this.style.outfit === 'esya';
+    if (esya && !rear) {
+      const [col, row] = FACE_UV_MAP[this.currentExpression];
+      const expressionCells = [0, 1, 2, 4, 10, 7, 6, 13, 8, 9, 10, 11, 12, 13, 14, 15];
+      let cell = expressionCells[row * 4 + col];
+      if (this.currentExpression === 'neutral' || this.currentExpression === 'angry') {
+        if ([1, 2, 4, 5, 6].includes(frame)) cell = sign > 0 ? 2 : 1;
+      }
+      selectCell(this.headTex, cell, 4);
+    }
     if (matriarch && !rear) {
       const [col, row] = FACE_UV_MAP[this.currentExpression];
       let cell = row * 4 + col;

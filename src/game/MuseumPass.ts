@@ -1,3 +1,5 @@
+import type { BossDefinition } from '../config/bosses';
+
 export type MercyKind = 'microloan' | 'tangerine' | 'olivier';
 
 export interface MercyOption {
@@ -29,7 +31,7 @@ export const MERCY_OPTIONS: readonly MercyOption[] = [
 ] as const;
 
 export interface StageIntroCard {
-  bossId: 'roma' | 'dasha' | 'anekim' | 'troakar' | 'gognitog';
+  bossId: BossDefinition['id'];
   title: string;
   lines: string[];
 }
@@ -70,9 +72,10 @@ export const STAGE_INTROS: readonly StageIntroCard[] = [
       '«Весь личный состав резиденции выведен из строя. Таз оливье открыт. На личный приём выходит руководство.»',
     ],
   },
+  { bossId: 'esya', title: 'СЕКРЕТНЫЙ ЗАЛ — JUICY COUTURE', lines: ['«Дарквейв в зале запрещён. Проверьте содержимое сумочек.»'] },
 ] as const;
 
-export const PROGRESSION_ORDER = ['roma', 'dasha', 'anekim', 'troakar', 'gognitog'] as const;
+export const PROGRESSION_ORDER: readonly BossDefinition['id'][] = ['roma', 'dasha', 'anekim', 'troakar', 'gognitog'] as const;
 
 export interface MuseumDeathCard {
   headline: string;

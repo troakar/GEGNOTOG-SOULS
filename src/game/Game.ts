@@ -124,6 +124,7 @@ export class Game {
         this.audio.unlock();
         this.audio.play('uiSelect');
         const curIdx = PROGRESSION_ORDER.indexOf(this.selectedBoss.id);
+        if (curIdx < 0) return;
         const nextBossId = PROGRESSION_ORDER[Math.min(PROGRESSION_ORDER.length - 1, curIdx + 1)];
         const nextBoss = BOSS_ROSTER.find((b) => b.id === nextBossId);
         if (nextBoss) {
@@ -242,6 +243,8 @@ export class Game {
         return 2; // III · Полуночный парк
       case 'troakar':
         return 3; // IV · Мёртвая материя
+      case 'esya':
+        return LEVELS.length - 1;
       case 'gognitog': {
         // Random between all arenas for Gognitog (excluding last repeated)
         const pool = LEVELS.map((_, i) => i).filter((i) => i !== this.lastArena);

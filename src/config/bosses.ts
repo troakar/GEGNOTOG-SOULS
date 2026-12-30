@@ -7,7 +7,8 @@ export type PuppetOutfit =
   | 'tailor'
   | 'heretic'
   | 'street'
-  | 'matriarch';
+  | 'matriarch'
+  | 'esya';
 
 export interface BodyStyleConfig {
   outfit: PuppetOutfit;
@@ -34,7 +35,7 @@ export type BossAttackDef =
       countP2: number;
       spreadRad: number;
       speed: number;
-      spriteKind: 'tangerine' | 'yarn' | 'pill' | 'statue' | 'needle' | 'tarot' | 'powderOrb';
+      spriteKind: 'tangerine' | 'yarn' | 'pill' | 'statue' | 'needle' | 'tarot' | 'powderOrb' | 'juicyBag';
       stagger?: number;
       returns?: boolean;
       rain?: boolean;
@@ -124,7 +125,7 @@ export type BossAttackDef =
     };
 
 export interface BossDefinition {
-  id: 'roma' | 'dasha' | 'troakar' | 'anekim' | 'gognitog';
+  id: 'roma' | 'dasha' | 'troakar' | 'anekim' | 'gognitog' | 'esya';
   name: string;
   title: string;
   phase2Title: string;
@@ -553,6 +554,42 @@ export const BOSS_ROSTER: BossDefinition[] = [
         spriteKind: 'tangerine',
         rain: true,
       },
+    ],
+  },
+  {
+    id: 'esya',
+    name: 'ЕСЯ',
+    title: 'ЕСЯ — СЕКРЕТНЫЙ АДЕПТ JUICY COUTURE',
+    phase2Title: 'ЕСЯ — ЛЮКСОВО НАСРАНО',
+    face: FACES.esya,
+    accent: '#ef65b2',
+    cardBio: '«Секретный резидент. Дресс-код: гламур. Дарквейв запрещён.»',
+    introQuote: '«Ненавижу дарквейв!»',
+    victoryQuote: '«Гламурно поебать, люксово насрано.»',
+    phase2Banner: 'ГЛАМУРНО ПОЕБАТЬ ЛЮКСОВО НАСРАНО!',
+    maxHp: 760,
+    moveSpeed: 4.4,
+    moveSpeedP2: 5.6,
+    scale: 1.0,
+    headSize: 1.85,
+    headOffsetY: 3.72,
+    body: {
+      outfit: 'esya', torsoWidth: 54, torsoHeight: 92, limbLength: 53, limbWidth: 15,
+      primary: '#171417', secondary: '#292529', accent: '#ef65b2', trim: '#d3ac67', skin: '#e5c1a8',
+    },
+    attacks: [
+      { type: 'volley', name: 'Ненавижу дарквейв', telegraph: 0.72, recovery: 0.62,
+        damage: 14, color: [1, 0.25, 0.65], count: 4, countP2: 7, spreadRad: 0.24,
+        speed: 10.8, spriteKind: 'juicyBag', stagger: 0.08 },
+      { type: 'meleeCombo', name: 'Гламурно поебать', telegraph: 0.68, recovery: 0.64,
+        damage: 13, color: [1, 0.34, 0.76], hits: 3, range: 4.0 },
+    ],
+    finale: [
+      { type: 'volley', name: 'Возврат люкса', telegraph: 0.85, recovery: 0.66,
+        damage: 15, color: [1, 0.45, 0.75], count: 5, countP2: 7, spreadRad: 0.26,
+        speed: 12, spriteKind: 'juicyBag', stagger: 0.07, returns: true },
+      { type: 'meleeCombo', name: 'Люксово насрано', telegraph: 0.54, recovery: 0.58,
+        damage: 15, color: [1, 0.28, 0.65], hits: 3, range: 4.5 },
     ],
   },
 ];

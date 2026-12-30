@@ -7,7 +7,7 @@ import walkAnchors from './walkAnchors.json';
 
 export const costumes = {
   knight: 'uninvited', gunner: 'uninvited', shaman: 'roma', tailor: 'dasha',
-  heretic: 'troakar', street: 'anekim', matriarch: 'gognitog',
+  heretic: 'troakar', street: 'anekim', matriarch: 'gognitog', esya: 'esya',
 } as const satisfies Record<PuppetOutfit, keyof typeof anchors>;
 
 // Same row ordering as the fitting room. Left, straight back, right.
@@ -121,9 +121,10 @@ export class FighterAtlas {
   selectRear(tex: Texture, outfit: PuppetOutfit, facing: number): boolean {
     const name = costumes[outfit];
     const walkingAway = this.rearWalk;
-    const reversePunch = this.frame === 9;
+    const reversePunch = this.frame === 9 && name !== 'esya';
     if (name === 'uninvited' || !(this.frame === 3 || walkingAway || reversePunch)) return false;
     const column = this.back && !reversePunch ? 1 : facing < 0 ? 0 : 2;
+    if (name === 'esya') { selectCell(tex, column, 3, 1); return true; }
     tex.uScale = 1 / 3;
     tex.vScale = 1 / 5;
     tex.uOffset = column / 3;

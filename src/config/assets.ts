@@ -21,6 +21,7 @@ export const FACES = {
   namelessMask: assetPath('assets/faces/nameless_mask.png'),
   gognitogFaces: assetPath('assets/fighters/gognitog_faces.webp'),
   gognitogHead: assetPath('assets/faces/gognitog_head.png'),
+  esya: assetPath('assets/fighters/esya_faces.webp'),
   roma: assetPath('assets/faces/roma.png'),
   troakar: assetPath('assets/faces/troakar.png'),
   anekim: assetPath('assets/faces/anekim.png'),

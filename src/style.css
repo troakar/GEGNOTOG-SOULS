@@ -674,6 +674,9 @@ body,
   transition: transform 0.1s ease, border-color 0.12s ease, background 0.12s ease;
 }
 
+.hero-card.secret-boss { border-color: #ef65b2; background: rgba(57, 14, 43, 0.86); }
+.secret-tag { font-size: 8px; line-height: 1; color: #ff9acf; letter-spacing: 0.09em; }
+
 .hero-card:hover {
   border-color: var(--gold);
 }

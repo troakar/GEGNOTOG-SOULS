@@ -26,7 +26,7 @@ import { CreatureCompanion } from './CreatureCompanion';
 import { KineticYarnBall } from './KineticYarnBall';
 import { stepUvFrame, type Effects } from './Effects';
 import type { Player } from './Player';
-import { makeMissile, type Special } from './FinaleArt';
+import { makeMissile, type Special, ESYA_BAGS, loadEsyaSprite, type EsyaSprite } from './FinaleArt';
 import { PuppetRig } from './PuppetRig';
 import { SPRITE_PROFILES } from './SpriteAnimator';
 
@@ -386,8 +386,17 @@ export class Boss {
     return tex;
   }
 
+  private esyaTexture(name: EsyaSprite): Texture {
+    let tex = this.specialTextures.get(name);
+    if (!tex) { tex = loadEsyaSprite(this.scene, name); this.specialTextures.set(name, tex); }
+    return tex;
+  }
+
   private showFlourish(name: AnekimSprite, duration: number): void {
-    const tex = this.anekimTexture(name);
+    this.showProp(this.anekimTexture(name), duration);
+  }
+
+  private showProp(tex: Texture, duration: number): void {
     this.flourishMat.diffuseTexture = this.flourishMat.emissiveTexture = tex;
     const side = Math.sin(this.aimAngle) >= 0 ? 1 : -1;
     this.flourishMesh.position.set(this.pos.x + side * 2.1, 2.5, this.pos.z - 0.15);
@@ -396,7 +405,7 @@ export class Boss {
   }
 
   private spawnMirrorStrike(dirX: number, dirZ: number, range: number, hit: number): void {
-    const tex = this.anekimTexture(MIRROR_ART[Math.min(hit - 1, 2)]);
+    const tex = this.def.id === 'esya' ? this.esyaTexture('juicy_slash') : this.anekimTexture(MIRROR_ART[Math.min(hit - 1, 2)]);
     const mat = new StandardMaterial('mirrorStrikeMat', this.scene);
     mat.diffuseTexture = mat.emissiveTexture = tex;
     mat.diffuseColor = Color3.Black();
@@ -431,6 +440,8 @@ export class Boss {
 
   configure(bossDef: BossDefinition, hpMult = 1): void {
     this.def = bossDef;
+    if (bossDef.id === 'esya') { for (const name of [...ESYA_BAGS, 'juicy_slash'] as const) this.esyaTexture(name); }
+    this.flourishMesh.scaling.setAll(bossDef.id === 'esya' ? 0.77 : 1);
     if (bossDef.id === 'anekim') {
       // Only fetch the new art upon entering Anekim's fight, before the intro ends.
       for (const name of ANEKIM_SPRITES) this.anekimTexture(name);
@@ -901,6 +912,7 @@ export class Boss {
       else if (atk.type === 'volley' && atk.spriteKind === 'powderOrb') this.showFlourish('brush', this.telegraphDuration);
       else if (atk.type === 'meleeCombo') this.showFlourish('compact', this.telegraphDuration);
     }
+    if (this.def.id === 'esya') this.showProp(this.esyaTexture(ESYA_BAGS[this.phase - 1]), this.telegraphDuration);
     this.sprite.flash(col, 0.32);
   }
 
@@ -910,6 +922,10 @@ export class Boss {
     this.stateTimer = 0;
     this.sprite.setExpression('roar');
     const atk = this.currentAttack;
+    if (this.def.id === 'esya') {
+      this.showBanner(atk.type === 'volley' ? 'ЕСЯ: «Ненавижу дарквейв!»' : 'ЕСЯ: «Гламурно поебать люксово насрано!»', 2.4);
+      this.showProp(this.esyaTexture(ESYA_BAGS[0]), 0.35);
+    }
     const ritual = atk.type === 'radialWave' || atk.type === 'hazardZones' || atk.type === 'orbitals';
     this.sprite.atlas.strike(atk.type === 'beam' ? 2 : (this.def.attacks.indexOf(atk) & 1));
     this.sprite.setPose(ritual ? 'cast' : 'attack');
@@ -947,16 +963,16 @@ export class Boss {
           mesh.material = mat;
           mesh.setEnabled(false);
         } else if (kind) {
-          const index=kind==='tarot'?i%3:0;
+          const index=kind==='tarot'||kind==='juicyBag'?i%3:0;
           const key=kind+index;
-          let tex = kind === 'tarot' ? this.anekimTexture(TAROT_ART[index]) : this.specialTextures.get(key);
+          let tex = kind === 'tarot' ? this.anekimTexture(TAROT_ART[index]) : kind === 'juicyBag' ? this.esyaTexture(ESYA_BAGS[index]) : this.specialTextures.get(key);
           if (!tex) { tex = makeMissile(this.scene, kind, index); this.specialTextures.set(key, tex); }
           mat=new StandardMaterial(key,this.scene);
           mat.diffuseTexture=mat.emissiveTexture=tex;
           mat.diffuseColor=Color3.Black();mat.emissiveColor=Color3.White();
           mat.disableLighting=true;mat.useAlphaFromDiffuseTexture=true;mat.backFaceCulling=false;
           mat.transparencyMode=Material.MATERIAL_ALPHATESTANDBLEND;
-          const size=kind==='statue'?2.9:kind==='pill'?1.32:kind==='needle'?2.7:1.75;
+          const size=kind==='statue'?2.9:kind==='pill'?1.32:kind==='needle'?2.7:kind==='juicyBag'?2.1:1.75;
           mesh=MeshBuilder.CreatePlane(key,{width:kind==='needle'?1.16:size,height:size},this.scene);
           if(kind==='needle'){mesh.rotation.x=Math.PI/2;mesh.rotation.y=a;}
           else mesh.billboardMode=Mesh.BILLBOARDMODE_ALL;
@@ -995,14 +1011,14 @@ export class Boss {
           vx: Math.sin(a) * atk.speed,
           vz: Math.cos(a) * atk.speed,
           kind,returns:atk.returns,
-          radius: kind==='statue'?1.05:kind==='needle'?.32:.58,
+          radius: kind==='statue'?1.05:kind==='needle'?.32:kind==='juicyBag'?.7:.58,
           damage: atk.damage,
           age: -(atk.stagger??0)*i,
           spin: 0,
           color: col,
         });
       }
-      this.audio.play(atk.spriteKind==='statue'?'heavyHit':atk.spriteKind==='needle'?'miss':atk.spriteKind==='tarot'?'magicAttack':'tangerineShot');
+      this.audio.play(atk.spriteKind==='statue'?'heavyHit':atk.spriteKind==='needle'?'miss':atk.spriteKind==='tarot'||atk.spriteKind==='juicyBag'?'magicAttack':'tangerineShot');
       this.attackDuration = .25+(atk.stagger??0)*(count-1);
       addShake(0.14);
     } else if (atk.type === 'crescentWave') {
@@ -1602,7 +1618,8 @@ export class Boss {
         if (this.comboHitsDone < atk.hits && this.comboTickTimer <= 0) {
           this.comboHitsDone += 1;
           this.comboTickTimer = 0.28;
-          if (this.def.id === 'anekim') {
+          if (this.def.id === 'anekim' || this.def.id === 'esya') {
+            if (this.def.id === 'esya') this.showProp(this.esyaTexture(ESYA_BAGS[(this.comboHitsDone - 1) % 3]), 0.28);
             this.sprite.atlas.strike(this.comboHitsDone - 1);
             this.sprite.animator.triggerAttack(dirToPX, 0.24);
             this.spawnMirrorStrike(dirToPX, dirToPZ, atk.range, this.comboHitsDone);
@@ -1676,6 +1693,19 @@ export class Boss {
 
     this.sprite.setPosition(this.pos.x, this.pos.z);
     this.sprite.updateAnimation(dt, moveRatio, lateralVel, this.phase === 2 && !!this.def.jetHeadInP2);
+    if (this.def.id === 'esya' && this.flourishTimer > 0) {
+      const grip = this.sprite.getEsyaGripPoint();
+      if (grip) {
+        this.flourishMesh.position.copyFrom(grip);
+        // Keep the handbag handle in the fist; the rest of the purse hangs below.
+        const overhead = this.sprite.atlas.frame === 11;
+        this.flourishMesh.position.y += overhead ? 0.94 : -0.94;
+        this.flourishMesh.rotation.z = overhead ? Math.PI : 0;
+      } else {
+        this.flourishMesh.setEnabled(false);
+        this.flourishTimer = 0;
+      }
+    }
   }
 
   private updateProjectiles(dt: number, player: Player, addShake: (v: number) => void): void {
@@ -1694,7 +1724,7 @@ export class Boss {
       p.sprite?.setPosition(p.x, p.z, 0.65);
       p.sprite?.setManualSpin(p.spin);
       p.sprite?.updateAnimation(dt, 0, 0);
-      const height=p.kind==='statue'?1.42+Math.sin(Math.min(1,p.age)*Math.PI)*1.5:p.kind==='tarot'?1.1:.7;
+      const height=p.kind==='statue'?1.42+Math.sin(Math.min(1,p.age)*Math.PI)*1.5:p.kind==='tarot'?1.1:p.kind==='juicyBag'?1.0+Math.sin(p.age*5)*.24:.7;
       p.mesh?.position.set(p.x,height,p.z);
       if(p.mesh && p.kind!=='needle')p.mesh.rotation.z=p.kind==='statue'?Math.sin(p.spin*.44)*.31:p.kind==='tarot'?p.spin*.36:p.spin;
 
