@@ -189,6 +189,7 @@ export class Boss {
   private phaseSwapped = false;
   private dockSurge: DockSurge | null = null;
   private dockSurgeCooldown = 6.5;
+  private gelyaSurgeIdx = 0;
   private aimAngle = 0;
   private dashDirX = 0;
   private dashDirZ = 1;
@@ -441,8 +442,16 @@ export class Boss {
     return this.bannerTimer > 0 ? this.bannerText : '';
   }
 
+  private surgeBanner(): string {
+    if (this.def.id === 'gelya') {
+      const names = ['ОНЕЖСКИЙ ПРИБОЙ', 'ЛАСКОВАЯ ВОЛНА', 'СОЛНЕЧНЫЙ ПЛЕСК'];
+      return names[this.gelyaSurgeIdx++ % names.length];
+    }
+    return 'МЁРТВЫЙ ПРИЛИВ';
+  }
+
   configureForLevel(level: LevelConfig, bossDef: BossDefinition): void {
-    if (bossDef.id === 'nastasya' && level.id === 'doom_dock') {
+    if ((bossDef.id === 'nastasya' && level.id === 'doom_dock') || (bossDef.id === 'gelya' && level.id === 'onega_solar')) {
       this.dockSurge ??= new DockSurge(this.scene, this.audio);
     } else {
       this.dockSurge?.dispose();
@@ -757,7 +766,7 @@ export class Boss {
     if (this.dockSurge) {
       this.dockSurge.start();
       this.dockSurgeCooldown = 6.5;
-      this.showBanner('МЁРТВЫЙ ПРИЛИВ', 3.2);
+      this.showBanner(this.surgeBanner(), 3.2);
     }
     this.companion.enterPhase2(this.pos.x, this.pos.z);
     if (this.def.id === 'dasha') {
@@ -1434,7 +1443,7 @@ export class Boss {
       this.dockSurgeCooldown -= dt;
       if (this.dockSurgeCooldown <= 0) {
         this.dockSurge.start();
-        this.showBanner('МЁРТВЫЙ ПРИЛИВ', 2.4);
+        this.showBanner(this.surgeBanner(), 2.4);
         this.dockSurgeCooldown = 6.5;
       }
     }

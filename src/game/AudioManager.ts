@@ -749,6 +749,50 @@ export class AudioManager {
   }
 
   /**
+   * Sea wave crash SFX for DockSurge (Nastasya & Gelya phase 2).
+   */
+  playSeaBreak(direction = 0): void {
+    if (this.muted || this.sfxVolume <= 0.001) return;
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running') {
+      this.fallback.shockwave();
+      return;
+    }
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime;
+    const dur = 1.15;
+    const sampleCount = Math.floor(ctx.sampleRate * dur);
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1600, t0);
+    filter.frequency.exponentialRampToValueAtTime(220, t0 + dur);
+    filter.Q.value = 1.2;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(0.36, t0 + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+    src.connect(filter).connect(gain);
+    if (typeof ctx.createStereoPanner === 'function') {
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = Math.max(-0.75, Math.min(0.75, -direction * 0.5));
+      gain.connect(panner).connect(this.sfxGain);
+    } else {
+      gain.connect(this.sfxGain);
+    }
+    src.start(t0);
+    src.stop(t0 + dur + 0.02);
+  }
+
+  /**
    * Ready hook for future custom character voice lines configured in AUDIO_CONFIG.voices.
    */
   playVoice(charId: string, cue: VoiceCue): void {

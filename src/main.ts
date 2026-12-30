@@ -1,5 +1,6 @@
 import './style.css';
 import { Game } from './game/Game';
+import { preloadAllSprites } from './game/preloadSprites';
 
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 const hudRoot = document.getElementById('hud-root') as HTMLElement;
@@ -12,5 +13,30 @@ if (params.has('trailer')) {
 } else if (params.has('cinematic')) {
   void import('./cinematic').then((m) => m.startMorphCinematic(canvas, hudRoot, controlsRoot, overlayRoot));
 } else {
-  new Game(canvas, hudRoot, controlsRoot, overlayRoot);
+  const loader = document.createElement('div');
+  loader.id = 'boot-loader';
+  loader.innerHTML = `
+    <div class="boot-card">
+      <div class="boot-title">GOGNITOG</div>
+      <div class="boot-sub" id="boot-status">Загрузка спрайтов…</div>
+      <div class="boot-bar">
+        <div class="boot-bar-fill" id="boot-fill"></div>
+      </div>
+      <div class="boot-count" id="boot-count">0 / 0</div>
+    </div>
+  `;
+  document.body.appendChild(loader);
+
+  const fillEl = loader.querySelector('#boot-fill') as HTMLElement;
+  const countEl = loader.querySelector('#boot-count') as HTMLElement;
+
+  void preloadAllSprites((loaded, total) => {
+    const pct = total > 0 ? Math.round((loaded / total) * 100) : 100;
+    fillEl.style.width = `${pct}%`;
+    countEl.textContent = `${loaded} / ${total} (${pct}%)`;
+  }).then(() => {
+    new Game(canvas, hudRoot, controlsRoot, overlayRoot);
+    loader.classList.add('done');
+    window.setTimeout(() => loader.remove(), 320);
+  });
 }
