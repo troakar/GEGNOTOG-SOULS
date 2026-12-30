@@ -74,6 +74,8 @@ export const STAGE_INTROS: readonly StageIntroCard[] = [
   },
   { bossId: 'nastasya', title: 'СЕКРЕТНАЯ АРЕНА — ABYSSAL DOCK', lines: ['У берегов мёртвой гавани даже море не может заглушить дроун.'] },
   { bossId: 'esya', title: 'СЕКРЕТНАЯ АРЕНА — JUICY NIGHTCLUB', lines: ['«Дарквейв в зале запрещён. Проверьте содержимое сумочек. Берегитесь MADP1G.»'] },
+  { bossId: 'gelya', title: 'СЕКРЕТНАЯ АРЕНА — ОНЕГА · БЕЛОЕ МОРЕ', lines: ['«Я ♥ Онегу. Солнце смотрит на тебя.»'] },
+  { bossId: 'li', title: 'СЕКРЕТНАЯ АРЕНА — TURBOTRANCE · ПАНК-КЛУБ', lines: ['«Добро пожаловать в TURBOTRANCE. Следи за орками.»'] },
 ] as const;
 
 export const PROGRESSION_ORDER: readonly BossDefinition['id'][] = ['roma', 'dasha', 'anekim', 'troakar', 'gognitog'] as const;

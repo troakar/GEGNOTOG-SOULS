@@ -3,6 +3,7 @@ import { BOSS_ROSTER, type BossDefinition } from '../config/bosses';
 import { BOSS_CONFIG, MACHINE_GUN_CONFIG, PLAYER_CONFIG } from '../config/entities';
 import { initialQuality } from '../config/retro';
 import { LEVELS, seeded } from '../config/levels';
+import { SECRET_BOSS, SECRET_LEVEL, SECRETS_MENU_UNLOCKED } from '../config/secretGelyaRoute';
 import { Arena } from './Arena';
 import { AssetOrchestrator } from './AssetOrchestrator';
 import { AudioManager } from './AudioManager';
@@ -35,7 +36,7 @@ export class Game {
   private readonly ui: UI;
 
   private phase: GamePhase = 'title';
-  private levelIndex = 0;
+  private levelIndex = SECRET_LEVEL ? Math.max(0, LEVELS.findIndex((l) => l.id === SECRET_LEVEL)) : 0;
   private arenaIndex = 0;
   private lastArena = -1;
   private seed = Number(new URLSearchParams(location.search).get('seed') ?? Date.now()) >>> 0;
@@ -44,7 +45,7 @@ export class Game {
   private finalPreambleEnd = 0;
   private introTitle = '';
   private introBody = '';
-  private selectedBoss: BossDefinition = BOSS_ROSTER[0];
+  private selectedBoss: BossDefinition = SECRET_BOSS ? BOSS_ROSTER.find(b=>b.id===SECRET_BOSS)! : BOSS_ROSTER[0];
   private hitstopTimer = 0;
 
   private playerName = 'БЕЗЫМЯННЫЙ';
@@ -60,6 +61,7 @@ export class Game {
   private glamourTimer = 0;
   private unlockedCount = 1;
   private allUnlockedOverride = false;
+  private secretsUnlocked = SECRETS_MENU_UNLOCKED;
   private manualLevelChosen = false;
 
   constructor(
@@ -143,7 +145,7 @@ export class Game {
       },
       onSelectBoss: (bossId) => {
         this.audio.unlock();
-        const found = BOSS_ROSTER.find((b) => b.id === bossId);
+        const found = BOSS_ROSTER.find((b) => b.id === bossId && (!b.secret || this.secretsUnlocked));
         if (found) {
           this.selectedBoss = found;
           this.assets.prefetchBoss(this.scene, found.id);
@@ -153,6 +155,8 @@ export class Game {
         }
       },
       onSelectLevel: (idx) => {
+        const target = LEVELS[idx];
+        if (!target || (target.secret && !this.secretsUnlocked)) return;
         this.audio.unlock();
         this.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, idx));
         this.manualLevelChosen = true;
@@ -203,15 +207,36 @@ export class Game {
         this.allUnlockedOverride = !this.allUnlockedOverride;
         try { localStorage.setItem('gognitog_unlock_all', this.allUnlockedOverride ? '1' : '0'); } catch { /* ignore */ }
       },
+      onToggleSecrets: () => {
+        this.audio.unlock();
+        this.audio.play('uiClick');
+        this.secretsUnlocked = !this.secretsUnlocked;
+        if (!this.secretsUnlocked && this.selectedBoss.secret) {
+          this.selectedBoss = BOSS_ROSTER[0];
+          this.manualLevelChosen = false;
+          this.levelIndex = this.homeArenaForBoss(this.selectedBoss.id);
+          this.applyLevelAndBoss();
+        } else if (!this.secretsUnlocked && LEVELS[this.levelIndex]?.secret) {
+          this.manualLevelChosen = false;
+          this.levelIndex = this.homeArenaForBoss(this.selectedBoss.id);
+          this.applyLevelAndBoss();
+        }
+      },
     });
 
-    const invited = BOSS_ROSTER.find(b => b.id === 'nastasya');
-    if (invited) {
-      this.selectedBoss = invited;
-      this.levelIndex = this.homeArenaForBoss(invited.id);
-      this.assets.prefetchBoss(this.scene, invited.id);
+    if (SECRET_BOSS) {
+      const invited = BOSS_ROSTER.find((b) => b.id === SECRET_BOSS);
+      if (invited) {
+        this.selectedBoss = invited;
+        this.manualLevelChosen = false;
+        this.levelIndex = this.homeArenaForBoss(invited.id);
+        this.assets.prefetchBoss(this.scene, invited.id);
+      }
+      this.applyLevelAndBoss();
+      this.startFight();
+    } else {
+      this.applyLevelAndBoss();
     }
-    this.applyLevelAndBoss();
     this.assets.startBackgroundPrefetch(this.scene);
 
     window.addEventListener('resize', () => {
@@ -241,6 +266,8 @@ export class Game {
 
   private homeArenaForBoss(id: BossDefinition['id']): number {
     switch (id) {
+      case 'li': return LEVELS.findIndex(l=>l.id==='li_punk_club');
+      case 'gelya': return LEVELS.findIndex(l=>l.id==='onega_solar');
       case 'roma':
         return 0; // I · Квартира на Удельной
       case 'dasha':
@@ -254,9 +281,9 @@ export class Game {
       case 'esya':
         return Math.max(0, LEVELS.findIndex(l => l.id === 'juicy_nightclub'));
       case 'gognitog': {
-        // Random between all arenas for Gognitog (excluding last repeated)
-        const pool = LEVELS.map((_, i) => i).filter((i) => i !== this.lastArena && LEVELS[i].id !== 'juicy_nightclub' && LEVELS[i].id !== 'doom_dock');
-        return pool[Math.floor(seeded((this.seed + Date.now()) >>> 0)() * pool.length)] ?? LEVELS.findIndex(l => l.id === 'net_nala_dendur');
+        // Random between non-secret arenas for Gognitog (excluding last repeated)
+        const pool = LEVELS.map((_, i) => i).filter((i) => i !== this.lastArena && !LEVELS[i].secret);
+        return pool[Math.floor(seeded((this.seed + Date.now()) >>> 0)() * pool.length)] ?? Math.max(0, LEVELS.findIndex((l) => l.id === 'net_nala_dendur'));
       }
     }
   }
@@ -287,8 +314,8 @@ export class Game {
     this.glamourTimer = 0;
     this.attempts = Math.max(1, this.totalDeaths + 1);
     const stageCard = STAGE_INTROS.find((s) => s.bossId === this.selectedBoss.id) ?? STAGE_INTROS[0];
-    this.introTitle = stageCard.title;
-    this.introBody = `${stageCard.lines.join('\n')}\n\n${this.selectedBoss.name} — ${this.selectedBoss.introQuote}`;
+    this.introTitle = this.selectedBoss.secret ? 'СЕКРЕТНАЯ ВСТРЕЧА — ' + LEVELS[this.levelIndex].name : stageCard.title;
+    this.introBody = this.selectedBoss.secret ? this.selectedBoss.introQuote : `${stageCard.lines.join('\n')}\n\n${this.selectedBoss.name} — ${this.selectedBoss.introQuote}`;
     this.phase = 'intro';
     this.introEnd = performance.now() + 2800;
     this.input.setPlaying(false);
@@ -344,6 +371,7 @@ export class Game {
             }
           },
           (bx, bz) =>
+            this.boss.hitLiOrc(bx,bz,.5,MACHINE_GUN_CONFIG.damage,shakeFn) ||
             this.boss.tryDeflectYarnBall(bx, bz, 0.5, this.player.pos.x, this.player.pos.z, false, shakeFn) ||
             this.boss.deflectProjectiles(bx, bz, 0.55, this.player.pos.x, this.player.pos.z, false, shakeFn),
         );
@@ -375,7 +403,10 @@ export class Game {
             this.ps1.addChroma(0.018);
           }
           const dist = Math.hypot(hitCenter.x - this.boss.pos.x, hitCenter.z - this.boss.pos.z);
-          if (dist <= BOSS_CONFIG.radius + PLAYER_CONFIG.attackRange * 0.48) {
+          if (this.boss.canHitLiOrc(hitCenter.x,hitCenter.z,PLAYER_CONFIG.attackRange*.55)) {
+            const {damage}=this.player.consumeHitDamage();
+            this.boss.hitLiOrc(hitCenter.x,hitCenter.z,PLAYER_CONFIG.attackRange*.55,damage,shakeFn);
+          } else if (dist <= BOSS_CONFIG.radius + PLAYER_CONFIG.attackRange * 0.48) {
             const { damage, isHeavy } = this.player.consumeHitDamage();
             if (this.boss.takeDamage(damage, shakeFn, isHeavy)) {
               const kbDirX = this.boss.pos.x - this.player.pos.x;
@@ -510,6 +541,7 @@ export class Game {
       glamourActive: this.phase === 'playing' && this.glamourTimer > 0,
       unlockedCount: this.unlockedCount,
       allUnlockedOverride: this.allUnlockedOverride,
+      secretsUnlocked: this.secretsUnlocked,
     });
   }
 }

@@ -81,6 +81,10 @@ export class PuppetRig {
   private readonly bodyMat: StandardMaterial;
   private bodyTex: Texture;
   private walkTex: Texture | null = null;
+  private gelyaBody: Texture | null = null;
+  private liRig = false;
+  private liBlue = false;
+  private gelyaFrame: number | null = null;
   readonly atlas = new FighterAtlas();
 
   private readonly headPlane: Mesh;
@@ -251,6 +255,16 @@ export class PuppetRig {
     this.bodyMat.diffuseTexture = this.bodyMat.emissiveTexture = this.bodyTex;
     selectCell(this.bodyTex, this.atlas.frame, 4);
   }
+
+  setGelyaRig(path: string | null, li = false): void {
+    this.liRig = li; this.liBlue = false;
+    this.gelyaBody = path ? loadFaceTex(this.scene,path,false) : null;
+    this.gelyaFrame = null;
+  }
+
+  setLiBlue(blue: boolean): void { this.liBlue = blue; }
+
+  setGelyaFrame(frame: number | null): void { this.gelyaFrame = frame; }
 
   private get isHero(): boolean { return costumes[this.style.outfit] === 'uninvited'; }
 
@@ -512,7 +526,7 @@ export class PuppetRig {
     if (!this.flyingHeadMode) {
       selectCell(visibleBody, walking ? frame - 16 : frame, 4, walking && !this.atlas.fullWalk ? 2 : 4);
       if (this.bodyMat.diffuseTexture !== visibleBody) {
-        this.bodyMat.diffuseTexture = this.bodyMat.emissiveTexture = visibleBody;
+        this.bodyMat.diffuseTexture = this.bodyMat.emissiveTexture = this.gelyaBody ?? visibleBody;
       }
     }
     if (this.isHero) selectCell(this.headTex, this.atlas.mask, 3);
@@ -565,11 +579,11 @@ export class PuppetRig {
       selectCell(this.headTex, cell, 4);
     }
     if (this.headMat.diffuseTexture !== visibleHead) {
-      this.headMat.diffuseTexture = this.headMat.emissiveTexture = visibleHead;
+      this.headMat.diffuseTexture = this.headMat.emissiveTexture = this.gelyaBody ? this.headTex : visibleHead;
     }
 
     const scale = (this.flyingHeadMode ? 1.62 : this.baseHeadSize / this.initialHeadSize) *
-      (this.flyingHeadMode ? 1.25 : 1.04);
+      (this.flyingHeadMode ? 1.25 : 1.16);
     const jitter = Math.sin(this.animTime * 5.2) * (speedClamped > 0.1 ? 0.045 : 0.015);
     let angle = sign * (this.flyingHeadMode ? 0.07 : 0.03) * Math.sin(this.animTime * 2.6)
       + out.headRotZ * boost;
@@ -587,7 +601,7 @@ export class PuppetRig {
       angle += sign * tilt;
       // Rotate around the neck, keeping the jaw slightly over the socket.
       const jaw = this.initialHeadSize * scale * out.headScaleY *
-        (rear ? 0.335 : 0.32);
+        (esya ? (rear ? 0.21 : 0.17) : (rear ? 0.25 : 0.22));
       hx = sign * (x / 320 - 0.5) * w - Math.sin(angle) * jaw;
       hy = (310 - y) / 320 * h + Math.cos(angle) * jaw;
       if (frame === 15) hy = Math.max(hy, this.baseHeadSize * 0.4);
@@ -598,7 +612,53 @@ export class PuppetRig {
       scale * out.headScaleY * (1 - twitch * 0.35), 1);
     this.headPlane.rotation.z = angle;
 
-    if (out.shouldEmitAfterimage && this.root.isEnabled()) {
+    if(this.gelyaBody && this.liRig){
+      const f = dying ? 14 : this.animator.takingHit ? 11 : this.gelyaFrame ??
+        (this.pose==='walk' ? 2+Math.floor(this.animTime*7)%2 : this.pose==='block' ? 1 :
+        this.pose==='windup' ? 1 : this.pose==='attack' ? 4 : this.pose==='cast' ? 10 : this.pose==='hurt' ? 12 : 0);
+      selectCell(this.gelyaBody,f,4);
+      this.bodyMat.diffuseTexture=this.bodyMat.emissiveTexture=this.gelyaBody;
+      const side=this.facingSign;
+      const magnitude=Math.abs(this.bodyPlane.scaling.y);
+      this.bodyPlane.scaling.x=side*magnitude;
+      this.bodyPlane.position.y=this.bodyHeight*magnitude*.5;
+      const points=[[.49,.055],[.49,.09],[.54,.12],[.48,.13],[.49,.12],[.53,.1],[.39,.12],[.34,.12],
+        [.52,.34],[.51,.055],[.53,.135],[.29,.21],[.59,.23],[.71,.5],[.76,.75],[.49,.17]];
+      const [x,y]=points[f];
+      let expression = dying || f===11 || f===12 || f===14 ? 6 : f===4 || f===5 || f===6 || f===7 || f===10 ? 5 : 2;
+      if(f===0 || f===1)expression=side>0?2:1;
+      selectCell(this.headTex,expression+(this.liBlue?8:0),4);
+      this.headMat.diffuseTexture=this.headMat.emissiveTexture=this.headTex;
+      const size=this.bodyHeight*magnitude*.35;
+      // Atlas chin and neck base are approximately 87% down the head cell.
+      this.headPlane.position.set(side*(x-.5)*this.bodyWidth*magnitude,(1-y)*this.bodyHeight*magnitude+size*.20,-.08);
+      this.headPlane.scaling.set((expression===5 || expression===6 ? -side : 1)*size/this.initialHeadSize,size/this.initialHeadSize,1);
+      this.headPlane.rotation.z=f===14? -side*1.1:0;
+    } else if(this.gelyaBody){
+      const f = dying ? 13 : this.animator.takingHit ? 12 : this.gelyaFrame ??
+        (this.pose==='walk' ? 2+Math.floor(this.animTime*7)%2 : this.pose==='block' ? 1 :
+        this.pose==='windup' ? 6 : this.pose==='attack' ? 9 : this.pose==='cast' ? 6 : this.pose==='hurt' ? 12 : 0);
+      selectCell(this.gelyaBody,f,4);
+      this.bodyMat.diffuseTexture=this.bodyMat.emissiveTexture=this.gelyaBody;
+      const side=-this.facingSign;
+      const magnitude=Math.abs(this.bodyPlane.scaling.y);
+      this.bodyPlane.scaling.x=side*magnitude;
+      this.bodyPlane.position.y=this.bodyHeight*magnitude*.5;
+      const points=[[132,24],[123,34],[106,30],[147,34],[153,39],[165,45],[134,64],[130,55],
+        [99,84],[168,29],[110,27],[147,33],[88,52],[190,112],[117,33],[133,20]];
+      const [x,y]=points[f];
+      // The supplied photographic head atlas uses its own expression ordering.
+      const expressions: Record<string,number>={neutral:1,lookLeft:1,lookRight:3,smirk:5,angry:4,fierce:6,roar:7,evilGrin:5,wince:8,shocked:7,confused:10,closedEyes:9,laugh:15,victory:12,smug:12,ko:9};
+      let expression = f===6 ? 10 : f===10 ? 4 : f===12 || f===13 ? 8 : expressions[this.currentExpression] ?? 1;
+      if(expression===1 && side<0)expression=3;
+      selectCell(this.headTex,expression,4);
+      this.headMat.diffuseTexture=this.headMat.emissiveTexture=this.headTex;
+      const headScale=this.bodyHeight*magnitude*.34/this.initialHeadSize;
+      this.headPlane.position.set(side*(x/240-.5)*this.bodyWidth*magnitude,(1-y/240)*this.bodyHeight*magnitude-.16,-.08);
+      this.headPlane.scaling.set(headScale,headScale,1);
+      this.headPlane.rotation.z= f===13?-.4:0;
+    }
+    if (out.shouldEmitAfterimage && this.root.isEnabled() && !this.gelyaBody) {
       this.emitAfterimage(this.afterimageTint, this.animator.getProfile().afterimageLifetime ?? 0.22);
     }
     this.afterimages.update(dt);
@@ -614,18 +674,18 @@ export class PuppetRig {
       const t = Math.max(out.flashMix, this.flashTimer / this.flashDuration);
       Color3.LerpToRef(this.baseEmissive, this.flashColor, t * 0.78, this.bodyMat.emissiveColor);
       Color3.LerpToRef(this.headBaseEmissive, this.flashColor, t * 0.65, this.headMat.emissiveColor);
-      this.bodyMat.emissiveTexture = t > 0.65 ? null : visibleBody;
-      this.headMat.emissiveTexture = t > 0.75 ? null : visibleHead;
+      this.bodyMat.emissiveTexture = t > 0.65 ? null : this.gelyaBody ?? visibleBody;
+      this.headMat.emissiveTexture = t > 0.75 ? null : this.gelyaBody ? this.headTex : visibleHead;
     } else if (out.flashMix > 0.01) {
       Color3.LerpToRef(this.baseEmissive, new Color3(1, 0.92, 0.78), Math.min(1, out.flashMix * 0.7), this.bodyMat.emissiveColor);
       Color3.LerpToRef(this.headBaseEmissive, new Color3(1, 0.92, 0.78), Math.min(1, out.flashMix * 0.6), this.headMat.emissiveColor);
-      if (!this.bodyMat.emissiveTexture) this.bodyMat.emissiveTexture = visibleBody;
-      if (!this.headMat.emissiveTexture) this.headMat.emissiveTexture = visibleHead;
+      if (!this.bodyMat.emissiveTexture) this.bodyMat.emissiveTexture = this.gelyaBody ?? visibleBody;
+      if (!this.headMat.emissiveTexture) this.headMat.emissiveTexture = this.gelyaBody ? this.headTex : visibleHead;
     } else {
       this.bodyMat.emissiveColor.copyFrom(this.baseEmissive);
       this.headMat.emissiveColor.copyFrom(this.headBaseEmissive);
-      if (!this.bodyMat.emissiveTexture) this.bodyMat.emissiveTexture = visibleBody;
-      if (!this.headMat.emissiveTexture) this.headMat.emissiveTexture = visibleHead;
+      if (!this.bodyMat.emissiveTexture) this.bodyMat.emissiveTexture = this.gelyaBody ?? visibleBody;
+      if (!this.headMat.emissiveTexture) this.headMat.emissiveTexture = this.gelyaBody ? this.headTex : visibleHead;
     }
   }
 

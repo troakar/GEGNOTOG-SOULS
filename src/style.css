@@ -1239,3 +1239,35 @@ body,
     width: min(74vw, 350px);
   }
 }
+
+.secret-unlock-btn {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 26;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1;
+  color: rgba(213, 180, 112, 0.9);
+  background: transparent;
+  border: 1px solid rgba(213, 180, 112, 0.28);
+  border-radius: 50%;
+  opacity: 0.18;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: opacity 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.secret-unlock-btn:hover,
+.secret-unlock-btn.active {
+  opacity: 0.85;
+  border-color: var(--gold);
+  box-shadow: 0 0 8px rgba(213, 180, 112, 0.35);
+}
+
+.hero-card[hidden],
+.level-tab[hidden] {
+  display: none !important;
+}

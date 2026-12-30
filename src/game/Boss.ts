@@ -13,7 +13,9 @@ import {
   Vector3,
 } from '@babylonjs/core';
 import { ARENA_CONFIG } from '../config/arena';
-import { ASSETS, BODIES } from '../config/assets';
+import { ASSETS, BODIES, assetPath } from '../config/assets';
+import { LiOrcs } from './LiOrcs';
+import { GelyaSun } from './GelyaSun';
 import { BOSS_ROSTER, type BossAttackDef, type BossDefinition } from '../config/bosses';
 import { BOSS_CONFIG } from '../config/entities';
 import type { LevelConfig } from '../config/levels';
@@ -33,7 +35,7 @@ import { SPRITE_PROFILES } from './SpriteAnimator';
 type BossState = 'chase' | 'telegraph' | 'attack' | 'recovery' | 'phaseTransition' | 'heal';
 
 interface Projectile {
-  kind?: Special | 'powderOrb';
+  kind?: Special | 'powderOrb' | 'creeper';
   returns?: boolean;
   sprite: BillboardSprite | null;
   mesh: Mesh | null;
@@ -210,6 +212,8 @@ export class Boss {
   private readonly beamTelMesh: Mesh;
   private readonly beamTelMat: StandardMaterial;
   private beamAngle = 0;
+  private gelyaSun: GelyaSun | null = null;
+  private liOrcs: LiOrcs | null = null;
   private beamStartAngle = 0;
   private beamTickTimer = 0;
 
@@ -451,6 +455,9 @@ export class Boss {
     this.maxHp = Math.round(bossDef.maxHp * hpMult);
     this.sprite.setFaceSheet(bossDef.face, Boolean(bossDef.staticFace));
     this.sprite.setBodyStyle(bossDef.body, bossDef.scale, bossDef.headSize, bossDef.headOffsetY);
+    this.sprite.setGelyaRig(bossDef.id==='li' ? assetPath('assets/secret/li/body.webp') : bossDef.id==='gelya' ? assetPath('assets/secret/gel/rig.webp') : null, bossDef.id==='li');
+    this.liOrcs?.dispose(); this.liOrcs = bossDef.id==='li' ? new LiOrcs(this.scene) : null;
+    this.gelyaSun?.dispose(); this.gelyaSun = bossDef.id==='gelya' ? new GelyaSun(this.scene) : null;
     this.sprite.setAnimProfile(bossDef.id === 'gognitog' ? SPRITE_PROFILES.gognitog : SPRITE_PROFILES.bossDefault);
     this.sprite.setAfterimageTint(Color3.FromHexString(bossDef.accent));
     this.companion.configure(bossDef);
@@ -514,6 +521,8 @@ export class Boss {
     this.sprite.animator.reset();
     this.sprite.clearAfterimages();
     this.companion.reset();
+    this.sprite.setLiBlue(false);
+    this.liOrcs?.reset();
     this.yarnBall.reset();
   }
 
@@ -526,6 +535,7 @@ export class Boss {
   }
 
   clearHazards(): void {
+    this.gelyaSun?.clear();
     this.clearTelegraphs();
     for (const p of this.projectiles) {
       p.sprite?.dispose();
@@ -567,6 +577,13 @@ export class Boss {
     this.flourishTimer = 0;
     this.healRing.setEnabled(false);
     this.yarnBall.reset();
+  }
+
+  canHitLiOrc(x:number,z:number,r:number):boolean { return this.liOrcs?.canHit(x,z,r) ?? false; }
+  hitLiOrc(x:number,z:number,r:number,damage:number,shake:(v:number)=>void):boolean {
+    if(!this.liOrcs?.hit(x,z,r))return false;
+    this.takeDamage(Math.max(1,Math.round(damage*.35)),shake,false,true);
+    return true;
   }
 
   takeDamage(amount: number, addShake: (v: number) => void, isHeavy = false, quiet = false): boolean {
@@ -822,7 +839,11 @@ export class Boss {
       this.recoveryDuration = atk.recovery;
     }
 
-    if (atk.type === 'crescentWave' || atk.type === 'dash') {
+    if (atk.type==='solarStrike') {
+      this.landing.copyFrom(playerPos);
+      this.gelyaSun?.warn(this.landing,atk.radius);
+      this.showBanner('ЯРИЛО ЯВЛЯЕТСЯ НАД БЕЛЫМ МОРЕМ',this.telegraphDuration+atk.duration);
+    } else if (atk.type === 'crescentWave' || atk.type === 'dash') {
       const isEspresso = atk.type === 'dash' && atk.aesthetic === 'espresso';
       const len = atk.type === 'dash' ? 9.5 : 11;
       const w = atk.type === 'crescentWave' ? atk.width : isEspresso ? 2.6 : 1.7;
@@ -935,7 +956,10 @@ export class Boss {
     }
     const col = new Color3(atk.color[0], atk.color[1], atk.color[2]);
 
-    if (atk.type === 'volley') {
+    if(atk.type==='solarStrike'){
+      this.gelyaSun?.fire(this.landing);this.attackDuration=atk.duration;this.beamTickTimer=0;
+      this.audio.play('beam');addShake(.26);
+    } else if (atk.type === 'volley') {
       const count = this.phase === 2 ? atk.countP2 : atk.count;
       for (let i = 0; i < count; i++) {
         const a = this.aimAngle + (i - (count - 1) * 0.5) * atk.spreadRad;
@@ -946,7 +970,15 @@ export class Boss {
           atk.spriteKind === 'tangerine' || atk.spriteKind === 'yarn'
             ? undefined
             : atk.spriteKind;
-        if (kind === 'powderOrb') {
+        if(kind==='creeper'){
+          mat=new StandardMaterial('creeperMat',this.scene);
+          let tex=this.specialTextures.get('creeper');
+          if(!tex){tex=new Texture(assetPath('assets/secret/gel/creeper.webp'),this.scene);tex.hasAlpha=true;this.specialTextures.set('creeper',tex);}
+          mat.diffuseTexture=mat.emissiveTexture=tex;
+          mat.diffuseColor=Color3.Black();mat.emissiveColor=Color3.White();mat.disableLighting=true;mat.useAlphaFromDiffuseTexture=true;mat.backFaceCulling=false;
+          mat.transparencyMode=Material.MATERIAL_ALPHATESTANDBLEND;
+          mesh=MeshBuilder.CreatePlane('creeper',{width:1.55,height:1.3},this.scene);mesh.billboardMode=Mesh.BILLBOARDMODE_ALL;mesh.material=mat;mesh.setEnabled(false);
+        } else if (kind === 'powderOrb') {
           if (i === 0) {
             this.showFlourish('brush', 0.85);
           }
@@ -1263,6 +1295,7 @@ export class Boss {
   }
 
   startDeathSequence(addShake: (v: number) => void): void {
+    this.liOrcs?.reset();
     this.clearHazards();
     if (!this.companion.startFarewell()) {
       this.companion.setVisible(false);
@@ -1363,6 +1396,7 @@ export class Boss {
 
     this.updateProjectiles(dt, player, addShake);
     this.yarnBall.update(dt, player, addShake);
+    if(this.state!=='phaseTransition' && !this.isDead())this.liOrcs?.update(dt,player,this.phase,addShake);
     this.companion.update(
       dt,
       player,
@@ -1537,7 +1571,13 @@ export class Boss {
       this.stateTimer += dt;
       const atk = this.currentAttack;
 
-      if (atk.type === 'radialWave') {
+      if(atk.type==='solarStrike'){
+        this.beamTickTimer-=dt;
+        if(this.beamTickTimer<=0){this.beamTickTimer=.38;
+          if(Math.hypot(player.pos.x-this.landing.x,player.pos.z-this.landing.z)<atk.radius)
+            player.takeDamage(atk.damage,this.landing.x,this.landing.z,addShake,false,1.3);
+        }
+      } else if (atk.type === 'radialWave') {
         this.ringTimer -= dt;
         if (this.ringsSpawned < atk.rings && this.ringTimer <= 0) {
           this.ringsSpawned += 1;
@@ -1649,6 +1689,7 @@ export class Boss {
       }
 
       if (this.stateTimer >= this.attackDuration) {
+        this.gelyaSun?.clear();
         if (this.currentAttack.type === 'beam') {
           this.beamMesh.setEnabled(false);
           this.beamRibbonH.setEnabled(false);
@@ -1692,6 +1733,21 @@ export class Boss {
       }
     }
 
+    if(this.def.id==='li'){
+      this.sprite.setLiBlue(this.phase===2);
+      const atk=this.currentAttack;
+      const f=this.state==='telegraph' ? 1 : this.state==='attack' ? (atk.type==='dash'?7:atk.type==='meleeCombo'?4:10) : null;
+      this.sprite.setGelyaFrame(f);
+    }
+    if(this.def.id==='gelya'){
+      const atk=this.currentAttack;
+      const shoe=atk.type==='volley'&&atk.spriteKind==='creeper';
+      let f:number|null=null;
+      if(this.state==='telegraph') f=shoe?10:atk.type==='beam'?4:6;
+      else if(this.state==='attack') f=shoe?11:atk.type==='beam'?5:atk.type==='solarStrike'?7:6;
+      else if(this.state==='recovery'&&shoe)f=15;
+      this.sprite.setGelyaFrame(f);
+    }
     this.sprite.setPosition(this.pos.x, this.pos.z);
     this.sprite.updateAnimation(dt, moveRatio, lateralVel, this.phase === 2 && !!this.def.jetHeadInP2);
     if (this.def.id === 'esya' && this.flourishTimer > 0) {
@@ -1719,18 +1775,30 @@ export class Boss {
         p.vx*=-1;p.vz*=-1;
         if(p.kind==='needle' && p.mesh)p.mesh.rotation.y+=Math.PI;
       }
+      if(p.kind==='creeper'){
+        const speed=Math.hypot(p.vx,p.vz)||5.7;
+        const theta=Math.atan2(p.vx,p.vz), target=Math.atan2(player.pos.x-p.x,player.pos.z-p.z);
+        const delta=Math.atan2(Math.sin(target-theta),Math.cos(target-theta));
+        const angle=theta+Math.max(-2.2*dt,Math.min(2.2*dt,delta));
+        p.vx=Math.sin(angle)*speed;p.vz=Math.cos(angle)*speed;
+        if(Math.floor(p.age*20)!==Math.floor((p.age-dt)*20)){
+          const rgb=[[1,.15,.25],[1,.55,.13],[1,1,.2],[.24,1,.45],[.18,.75,1],[.72,.24,1]][Math.floor(p.age*24)%6];
+          this.effects.spawnBurst(new Vector3(p.x,.32,p.z),new Color4(rgb[0],rgb[1],rgb[2],.85),new Color4(rgb[0],rgb[1],rgb[2],.25),3,1.8,.46,.32,0);
+        }
+      }
       p.x += p.vx * dt;
       p.z += p.vz * dt;
       p.spin += dt * 10;
       p.sprite?.setPosition(p.x, p.z, 0.65);
       p.sprite?.setManualSpin(p.spin);
       p.sprite?.updateAnimation(dt, 0, 0);
-      const height=p.kind==='statue'?1.42+Math.sin(Math.min(1,p.age)*Math.PI)*1.5:p.kind==='tarot'?1.1:p.kind==='juicyBag'?1.0+Math.sin(p.age*5)*.24:.7;
+      const height=p.kind==='creeper'?.35+Math.abs(Math.sin(p.age*13))*.3:p.kind==='statue'?1.42+Math.sin(Math.min(1,p.age)*Math.PI)*1.5:p.kind==='tarot'?1.1:p.kind==='juicyBag'?1.0+Math.sin(p.age*5)*.24:.7;
       p.mesh?.position.set(p.x,height,p.z);
-      if(p.mesh && p.kind!=='needle')p.mesh.rotation.z=p.kind==='statue'?Math.sin(p.spin*.44)*.31:p.kind==='tarot'?p.spin*.36:p.spin;
+      if(p.kind==='creeper' && p.mesh)p.mesh.scaling.x=p.vx>0?-1:1;
+      if(p.mesh && p.kind!=='needle')p.mesh.rotation.z=p.kind==='creeper'?Math.sin(p.age*13)*.24:p.kind==='statue'?Math.sin(p.spin*.44)*.31:p.kind==='tarot'?p.spin*.36:p.spin;
 
       const hit = Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < p.radius + 0.5;
-      const out = p.returns ? p.age>2 : p.age>3 || Math.hypot(p.x,p.z)>ARENA_CONFIG.radius+1.5;
+      const out = p.returns ? p.age>2 : p.age>(p.kind==='creeper'?5.0:3) || Math.hypot(p.x,p.z)>ARENA_CONFIG.radius+1.5;
       if (hit) {
         const kbMult = p.kind === 'statue' ? 2.25 : p.kind === 'tarot' || p.kind === 'needle' ? 1.4 : 1.25;
         const res = player.takeDamage(p.damage, p.x, p.z, addShake, false, kbMult);
@@ -1915,6 +1983,8 @@ export class Boss {
   dispose(): void {
     this.clearHazards();
     this.yarnBall.dispose();
+    this.gelyaSun?.dispose();
+    this.liOrcs?.dispose();
     this.yarnTex.dispose();
     for (const tex of this.anekimTextures.values()) tex.dispose();
     this.anekimTextures.clear();

@@ -62,4 +62,5 @@ export interface HudSnapshot {
   glamourActive: boolean;
   unlockedCount: number;
   allUnlockedOverride: boolean;
+  secretsUnlocked: boolean;
 }

@@ -215,10 +215,14 @@ export const AUDIO_CONFIG = {
     assetPath('assets/audio/music/deathbyromy.mp3'),
   ],
 
-  // Signature boss themes (DeathByRomy plays specifically for ROMA!)
+  // Signature boss themes (DeathByRomy plays specifically for ROMA; Esya plays track_6 -> battle!)
   bossMusic: {
     roma: assetPath('assets/audio/music/deathbyromy.mp3'),
-  } as Partial<Record<string, string>>,
+    esya: [
+      assetPath('assets/audio/music/track_6.mp3'),
+      assetPath('assets/audio/music/battle.mp3'),
+    ],
+  } as Partial<Record<string, string | readonly string[]>>,
 
   // Future custom character voice lines
   voices: {} as Partial<Record<string, Partial<Record<VoiceCue, string[]>>>>,

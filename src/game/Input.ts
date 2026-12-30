@@ -263,6 +263,7 @@ export class Input {
       this.touchAttackHeld = false;
     });
 
+    window.addEventListener('pointerdown', () => this.onFirstGesture(), { passive: true });
     this.canvas.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button === 0 && this.activePlaying) {
         this.onFirstGesture();

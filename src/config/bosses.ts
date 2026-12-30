@@ -1,4 +1,5 @@
-import { FACES } from './assets';
+import { FACES, assetPath } from './assets';
+import { IS_NASTASYA } from './secretGelyaRoute';
 
 export type PuppetOutfit =
   | 'knight'
@@ -25,6 +26,7 @@ export interface BodyStyleConfig {
 }
 
 export type BossAttackDef =
+  | { type: 'solarStrike'; name: string; telegraph: number; recovery: number; damage: number; color: [number, number, number]; radius: number; duration: number }
   | {
       type: 'volley';
       name: string;
@@ -36,7 +38,7 @@ export type BossAttackDef =
       countP2: number;
       spreadRad: number;
       speed: number;
-      spriteKind: 'tangerine' | 'yarn' | 'pill' | 'statue' | 'needle' | 'tarot' | 'powderOrb' | 'juicyBag';
+      spriteKind: 'tangerine' | 'yarn' | 'pill' | 'statue' | 'needle' | 'tarot' | 'powderOrb' | 'juicyBag' | 'creeper';
       stagger?: number;
       returns?: boolean;
       rain?: boolean;
@@ -126,7 +128,8 @@ export type BossAttackDef =
     };
 
 export interface BossDefinition {
-  id: 'roma' | 'dasha' | 'troakar' | 'anekim' | 'gognitog' | 'esya' | 'nastasya';
+  id: 'roma' | 'dasha' | 'troakar' | 'anekim' | 'gognitog' | 'esya' | 'nastasya' | 'gelya' | 'li';
+  secret?: boolean;
   name: string;
   title: string;
   phase2Title: string;
@@ -159,7 +162,7 @@ export interface BossDefinition {
 }
 
 // Secret invitation is session URL-only; do not persist via localStorage.
-export const NASTASYA_ACCESS = typeof location !== 'undefined' && (new URLSearchParams(location.search).has('NASTASYA') || location.hash === '#NASTASYA');
+export const NASTASYA_ACCESS = IS_NASTASYA;
 
 export const BOSS_ROSTER: BossDefinition[] = [
   {
@@ -563,6 +566,7 @@ export const BOSS_ROSTER: BossDefinition[] = [
   },
   {
     id: 'esya',
+    secret: true,
     name: 'ЕСЯ',
     title: 'ЕСЯ — СЕКРЕТНЫЙ АДЕПТ JUICY COUTURE',
     phase2Title: 'ЕСЯ — ЛЮКСОВО НАСРАНО',
@@ -578,7 +582,7 @@ export const BOSS_ROSTER: BossDefinition[] = [
     moveSpeed: 4.4,
     moveSpeedP2: 5.6,
     scale: 1.0,
-    headSize: 1.85,
+    headSize: 2.22,
     headOffsetY: 3.72,
     body: {
       outfit: 'esya', torsoWidth: 54, torsoHeight: 92, limbLength: 53, limbWidth: 15,
@@ -599,8 +603,9 @@ export const BOSS_ROSTER: BossDefinition[] = [
         damage: 15, color: [1, 0.28, 0.65], hits: 3, range: 4.5 },
     ],
   },
-  ...(NASTASYA_ACCESS ? [{
+  {
     id: 'nastasya',
+    secret: true,
     name: 'НАСТАСЬЯ',
     title: 'НАСТАСЬЯ — DOOM DOPE WITCH',
     phase2Title: 'НАСТАСЬЯ — ABYSSAL DRONE',
@@ -614,7 +619,7 @@ export const BOSS_ROSTER: BossDefinition[] = [
     moveSpeed: 3.2,
     moveSpeedP2: 4.65,
     scale: 1.0,
-    headSize: 1.72,
+    headSize: 1.92,
     headOffsetY: 3.72,
     body: { outfit: 'nastasya', torsoWidth: 49, torsoHeight: 88, limbLength: 53, limbWidth: 13,
       primary: '#14151a', secondary: '#26282d', accent: '#a4b3c2', trim: '#666e75', skin: '#d3b8a7' },
@@ -636,7 +641,47 @@ export const BOSS_ROSTER: BossDefinition[] = [
       { type: 'hazardZones', name: 'Чёрная вода', telegraph: .66, recovery: .64,
         damage: 14, color: [.27,.38,.55], shape: 'circle', count: 5, radius: 2.6, duration: 5.2, slowFactor: .65 },
     ],
-  }] satisfies BossDefinition[] : []),
+  },
+  {
+    id:'gelya', secret: true, name:'ГЕЛЯ', title:'ГЕЛЯ — SOLARPUNK GIRL', phase2Title:'ГЕЛЯ — ДОЧЬ ЯРИЛЫ',
+    face:assetPath('assets/secret/gel/heads.webp'), accent:'#ffcf56',
+    maxHp:780, moveSpeed:3.8, moveSpeedP2:4.7, scale:0.94, headSize:1.55, headOffsetY:3.8,
+    introQuote:'«Я ♥ Онегу. А ты готов к солнечному удару?»',
+    cardBio:'Секретная резидентка Белого моря. Солнечная энергия, криперы и Tumblr.',
+    victoryQuote:'«Онега пережила ещё один солнечный день.»', phase2Banner:'ЯРИЛО, ВСТАВАЙ!',
+    body:{outfit:'street',torsoWidth:52,torsoHeight:96,limbLength:56,limbWidth:16,primary:'#141416',secondary:'#222328',accent:'#ffd35e',trim:'#f9edb8',skin:'#e8c4aa'},
+    attacks:[
+      {type:'beam',name:'СОЛНЕЧНЫЙ ЛУЧ',telegraphTrack:.72,telegraphLock:.44,duration:.85,recovery:.85,damage:14,color:[1,.8,.2],sweepRad:.4,width:1.7},
+      {type:'volley',name:'КРИПЕРОАТАКА: TUMBLR ERA',telegraph:1.25,recovery:.9,damage:13,color:[.9,.45,1],count:2,countP2:2,spreadRad:.64,speed:5.7,spriteKind:'creeper',stagger:.26},
+      {type:'solarStrike',name:'ЯРИЛО — СОЛНЦЕ СМОТРИТ НА ТЕБЯ',telegraph:1.6,recovery:1.15,damage:15,color:[1,.82,.16],radius:2.55,duration:1.04},
+      {type:'radialWave',name:'СОЛНЕЧНАЯ ВСПЫШКА',telegraph:1.1,recovery:.8,damage:15,color:[1,.88,.25],rings:1,speed:9,maxRadius:10},
+    ],
+    finale:[
+      {type:'solarStrike',name:'ЯРИЛО — БЕЛЫЕ НОЧИ',telegraph:1.25,recovery:.85,damage:18,color:[1,.9,.35],radius:2.9,duration:1.25},
+      {type:'volley',name:'КРИПЕРОАТАКА: TUMBLR ERA',telegraph:1.0,recovery:.72,damage:15,color:[.9,.45,1],count:2,countP2:2,spreadRad:.8,speed:6.5,spriteKind:'creeper',stagger:.22},
+      {type:'beam',name:'ПОЛЯРНЫЙ СОЛНЕЧНЫЙ ЛУЧ',telegraphTrack:.6,telegraphLock:.4,duration:1.0,recovery:.8,damage:16,color:[1,.88,.22],sweepRad:.75,width:1.8}
+    ],
+  },
+  {
+    id:'li', secret: true, name:'LI', title:'LI — TURBOTRANCE', phase2Title:'LI — PETROLEUM BLUE',
+    face:assetPath('assets/secret/li/heads.webp'), accent:'#ff4688',
+    maxHp:850, moveSpeed:4.2, moveSpeedP2:5.6, scale:.96, headSize:1.55, headOffsetY:3.9,
+    introQuote:'«Это не танцпол для слабонервных. Добро пожаловать в TURBOTRANCE.»',
+    cardBio:'Секретная резидентка панк-клуба. Вторая фаза — синие волосы и ускоренный ритм.',
+    victoryQuote:'«Рейв окончен.»', phase2Banner:'TURBOTRANCE — BLUE SHIFT',
+    body:{outfit:'street',torsoWidth:52,torsoHeight:96,limbLength:56,limbWidth:16,primary:'#151419',secondary:'#23222a',accent:'#ff4688',trim:'#dbcbdc',skin:'#e8c4aa'},
+    attacks:[
+      {type:'dash',name:'TURBO DASH',telegraph:.8,recovery:.65,damage:16,color:[1,.22,.46],speed:13,duration:.65},
+      {type:'radialWave',name:'BASS DROP',telegraph:.95,recovery:.75,damage:15,color:[.9,.2,.65],rings:2,speed:9,maxRadius:13},
+      {type:'meleeCombo',name:'MOSH PIT',telegraph:.65,recovery:.7,damage:12,color:[1,.45,.65],hits:3,range:4.4},
+      {type:'beam',name:'ACID TRANCE',telegraphTrack:.7,telegraphLock:.45,duration:.8,recovery:.8,damage:12,color:[.48,.65,1],sweepRad:.65,width:1.4}
+    ],
+    finale:[
+      {type:'dash',name:'BLUE SHIFT',telegraph:.72,recovery:.58,damage:18,color:[.18,.7,1],speed:17,duration:.7,leaveGhosts:true},
+      {type:'radialWave',name:'DOUBLE DROP',telegraph:.8,recovery:.7,damage:17,color:[.22,.75,1],rings:2,speed:11,maxRadius:14},
+      {type:'meleeCombo',name:'TURBO MOSH',telegraph:.58,recovery:.62,damage:14,color:[.3,.65,1],hits:3,range:4.8}
+    ],
+  },
 ];
 
 export const PLAYER_KNIGHT_STYLE: BodyStyleConfig = {
@@ -664,3 +709,5 @@ export const PLAYER_GUNNER_STYLE: BodyStyleConfig = {
   trim: '#f0c858',
   skin: '#e0bfa8',
 };
+
+

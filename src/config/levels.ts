@@ -1,7 +1,8 @@
-import { NASTASYA_ACCESS, type BossDefinition } from './bosses';
+import type { BossDefinition } from './bosses';
 
 export interface LevelConfig {
   id: string;
+  secret?: boolean;
   numeral: string;
   name: string;
   defaultBossId: BossDefinition['id'];
@@ -67,16 +68,26 @@ export const LEVELS: LevelConfig[] = [
       ['props/olivier_monk',-9.2,10.8,3.2],['props/gognitog_bust',9.2,10.8,3.3],['props/tangerine_altar',-2.8,13.1,2.5]],
   },
   {
-    id:'juicy_nightclub', numeral:'★', name:'JUICY NIGHTCLUB', defaultBossId:'esya', hpMult:1.0,
+    id:'juicy_nightclub', secret:true, numeral:'★', name:'JUICY NIGHTCLUB', defaultBossId:'esya', hpMult:1.0,
     floor:'#fff0ff', wall:'#36274e', fog:'#170d28', density:.011, sky:'#e4ceff', sun:'#ffd9fb',
     glow:'#f65dcf', grade:'#ffe7ff', sides:16, pattern:'club',
     pool:[], anchors:[],
   },
-  ...(NASTASYA_ACCESS ? [{
-    id:'doom_dock', numeral:'☾', name:'ABYSSAL DOCK · МЁРТВАЯ ГАВАНЬ', defaultBossId:'nastasya', hpMult:1.0,
+  {
+    id:'doom_dock', secret:true, numeral:'☾', name:'ABYSSAL DOCK · МЁРТВАЯ ГАВАНЬ', defaultBossId:'nastasya', hpMult:1.0,
     floor:'#b9bdc7', wall:'#424a56', fog:'#3b4653', density:.014, sky:'#a2b3c9', sun:'#c5d0e0',
     glow:'#8bacc6', grade:'#dce4ef', sides:16, pattern:'dock', pool:[], anchors:[],
-  }] satisfies LevelConfig[] : []),
+  },
+  {
+    id:'onega_solar', secret:true, numeral:'☼', name:'ОНЕГА · БЕЛОЕ МОРЕ', defaultBossId:'gelya', hpMult:1,
+    floor:'#e3c3cf', wall:'#98daf5', fog:'#c0e8fa', density:.004, sky:'#def8ff', sun:'#fff0af',
+    glow:'#ff8bc5', grade:'#ffffff', sides:20, pattern:'concrete', pool:[], anchors:[],
+  },
+  {
+    id:'li_punk_club', secret:true, numeral:'⚡', name:'TURBOTRANCE · ПАНК-КЛУБ', defaultBossId:'li', hpMult:1,
+    floor:'#7d536e', wall:'#51374f', fog:'#26182c', density:.008, sky:'#2f203c', sun:'#6cb9ff',
+    glow:'#ff419f', grade:'#f8d8ff', sides:20, pattern:'parquet', pool:[], anchors:[],
+  },
 ];
 
 export function seeded(seed: number) {

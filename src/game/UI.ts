@@ -24,6 +24,7 @@ export interface UICallbacks {
   onAcceptMercy: (kind: MercyKind) => void;
   onPlayerNameChange: (name: string) => void;
   onToggleUnlockAll: () => void;
+  onToggleSecrets: () => void;
 }
 
 /**
@@ -65,6 +66,8 @@ export class UI {
   private dioramaBossKey = '';
   private glamourEl!: HTMLElement;
   private unlockBtnEl!: HTMLButtonElement;
+  private secretUnlockBtnEl!: HTMLButtonElement;
+  private secretEls: HTMLElement[] = [];
   private cardBioEl!: HTMLElement;
   private lastUnlockedLimit = 1;
   private sealImg: HTMLImageElement;
@@ -184,16 +187,16 @@ export class UI {
 
     const bossCardsHtml = BOSS_ROSTER.map(
       (boss) => `
-        <button type="button" class="hero-card${(boss.id === 'esya' || boss.id === 'nastasya') ? ' secret-boss' : ''}" data-boss="${boss.id}" style="--hero-accent: ${boss.accent}">
+        <button type="button" class="hero-card${boss.secret ? ' secret-boss' : ''}" data-boss="${boss.id}"${boss.secret ? ' data-secret="1" hidden' : ''} style="--hero-accent: ${boss.accent}">
           <span class="hero-portrait" style="background-image: url('${boss.face}'); background-size: ${boss.staticFace ? 'contain' : '400% 400%'}; background-position: ${boss.staticFace ? 'center' : '0% 0%'}"></span>
-          <span class="hero-name">${boss.name}</span>${(boss.id === 'esya' || boss.id === 'nastasya') ? '<span class="secret-tag">SECRET</span>' : ''}
+          <span class="hero-name">${boss.name}</span>${boss.secret ? '<span class="secret-tag">SECRET</span>' : ''}
         </button>
       `,
     ).join('');
 
     const levelTabsHtml = LEVELS.map(
       (lvl, idx) => `
-        <button type="button" class="level-tab" data-level="${idx}">
+        <button type="button" class="level-tab" data-level="${idx}"${lvl.secret ? ' data-secret="1" hidden' : ''}>
           <span class="level-num">${lvl.numeral}</span>
           <span class="level-title">${lvl.name}</span>
         </button>
@@ -272,6 +275,7 @@ export class UI {
             <span><b>Mobile:</b> Джойстик + Кнопки (горизонтальный экран)</span>
           </div>
         </div>
+        <button type="button" class="secret-unlock-btn" data-role="secret-unlock-btn" title="···" aria-label="Секретные боссы">☾</button>
       </div>
 
       <div class="overlay end-overlay">
@@ -425,18 +429,25 @@ export class UI {
     });
 
     this.bossCards = Array.from(this.overlayRoot.querySelectorAll('.hero-card'));
+    this.secretEls = Array.from(this.overlayRoot.querySelectorAll('[data-secret="1"]'));
     this.cardBioEl = this.overlayRoot.querySelector('.hero-bio')!;
     this.unlockBtnEl = this.overlayRoot.querySelector('[data-role="unlock-btn"]')!;
     this.unlockBtnEl.addEventListener('click', (e) => {
       e.stopPropagation();
       this.callbacks.onToggleUnlockAll();
     });
+    this.secretUnlockBtnEl = this.overlayRoot.querySelector('[data-role="secret-unlock-btn"]')!;
+    this.secretUnlockBtnEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onToggleSecrets();
+    });
     for (const card of this.bossCards) {
       card.addEventListener('click', (e) => {
         e.stopPropagation();
         const bossId = card.dataset.boss as BossDefinition['id'];
+        const bossObj = BOSS_ROSTER.find((b) => b.id === bossId);
         const pos = PROGRESSION_ORDER.indexOf(bossId);
-        if (pos >= this.lastUnlockedLimit) {
+        if (!bossObj?.secret && pos >= this.lastUnlockedLimit) {
           this.callbacks.onUiClick();
           return;
         }
@@ -653,10 +664,15 @@ export class UI {
     const limit = snap.allUnlockedOverride ? 5 : snap.unlockedCount;
     this.lastUnlockedLimit = limit;
     this.unlockBtnEl.textContent = snap.allUnlockedOverride ? 'ВЕРНУТЬ ЗАМКИ' : 'СНЯТЬ ЗАМКИ';
+    this.secretUnlockBtnEl.classList.toggle('active', snap.secretsUnlocked);
+    for (const el of this.secretEls) {
+      el.hidden = !snap.secretsUnlocked;
+    }
     for (const card of this.bossCards) {
       const id = card.dataset.boss as BossDefinition['id'];
+      const bossObj = BOSS_ROSTER.find((b) => b.id === id);
       const pos = PROGRESSION_ORDER.indexOf(id);
-      const locked = pos >= limit;
+      const locked = !bossObj?.secret && pos >= limit;
       card.classList.toggle('locked', locked);
       card.classList.toggle('selected', id === snap.selectedBossId);
     }
@@ -676,18 +692,27 @@ export class UI {
     if (snap.phase === 'victory') {
       const stagePos = PROGRESSION_ORDER.indexOf(snap.selectedBossId);
       const isFinalClear = snap.selectedBossId === 'gognitog';
-      const isSecretClear = snap.selectedBossId === 'esya' || snap.selectedBossId === 'nastasya';
-      const nextStage = !isFinalClear && stagePos >= 0 ? STAGE_INTROS[stagePos + 1] : null;
+      const isSecretClear = Boolean(selectedBossObj?.secret);
+      const nextStage = !isFinalClear && !isSecretClear && stagePos >= 0 ? STAGE_INTROS[stagePos + 1] : null;
       this.endOverlay.classList.add('victory');
       this.endOverlay.classList.remove('defeat');
-      this.endTitleEl.textContent = isFinalClear
-        ? 'ГОГНИТОГ ПОВЕРЖЕНА'
-        : isSecretClear ? 'СЕКРЕТНЫЙ БОСС ПОВЕРЖЕН' : 'ЭТАП ПРОЙДЕН';
+      this.endTitleEl.textContent =
+        snap.selectedBossId === 'li'
+          ? 'TURBOTRANCE ПОВЕРЖЕНА'
+          : snap.selectedBossId === 'gelya'
+            ? 'СОЛНЕЧНАЯ ДЕВУШКА ПОВЕРЖЕНА'
+            : isSecretClear
+              ? 'СЕКРЕТНЫЙ БОСС ПОВЕРЖЕН'
+              : isFinalClear
+                ? 'ГОГНИТОГ ПОВЕРЖЕНА'
+                : 'ЭТАП ПРОЙДЕН';
       this.endSubEl.textContent = isFinalClear
         ? '«Администрация с крайним неудовольствием фиксирует ваш допуск. С наступающим, сука.»'
-        : nextStage
-          ? `${nextStage.title} — ${nextStage.lines[0]}`
-          : isSecretClear ? (selectedBossObj?.victoryQuote ?? '') : 'Все залы пройдены.';
+        : isSecretClear
+          ? (selectedBossObj?.victoryQuote ?? '')
+          : nextStage
+            ? `${nextStage.title} — ${nextStage.lines[0]}`
+            : 'Все залы пройдены.';
       this.placardEl.hidden = true;
       this.mercyOfferEl.hidden = true;
       this.dioramaEl.hidden = isFinalClear || isSecretClear;

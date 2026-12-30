@@ -52,6 +52,7 @@ export class AudioManager {
   private musicCurrentUrl: string | null = null;
   private musicPendingUrl: string | null = null;
   private musicBag: string[] = [];
+  private musicPriorityQueue: string[] = [];
   private lastMusicUrl: string | null = null;
 
   constructor() {
@@ -364,13 +365,24 @@ export class AudioManager {
   hasMusic(): boolean { return !!this.musicCurrentUrl; }
 
   playNextShuffled(): void {
+    if (this.musicPriorityQueue.length > 0) {
+      const nextPriority = this.musicPriorityQueue.shift()!;
+      this.playMusicUrl(nextPriority);
+      return;
+    }
     const next = this.pickNextShuffledUrl();
     if (next) this.playMusicUrl(next);
   }
 
   playBossMusic(bossId: string): void {
+    this.musicPriorityQueue = [];
     const signature = AUDIO_CONFIG.bossMusic[bossId];
-    if (signature) {
+    if (Array.isArray(signature)) {
+      const [first, ...rest] = signature;
+      this.musicPriorityQueue = [...rest];
+      if (first) this.playMusicUrl(first);
+      else this.playNextShuffled();
+    } else if (typeof signature === 'string') {
       this.playMusicUrl(signature);
     } else {
       this.playNextShuffled();
@@ -378,6 +390,7 @@ export class AudioManager {
   }
 
   playMusic(key: MusicKey): void {
+    this.musicPriorityQueue = [];
     const url = AUDIO_CONFIG.music[key];
     if (!url) return;
     if (this.musicCurrentUrl === url && this.musicEl && !this.musicEl.paused) return;
@@ -385,6 +398,7 @@ export class AudioManager {
   }
 
   stopMusic(): void {
+    this.musicPriorityQueue = [];
     this.musicCurrentUrl = null;
     this.musicPendingUrl = null;
     if (this.musicEl) {
