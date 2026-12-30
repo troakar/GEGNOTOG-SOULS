@@ -523,12 +523,19 @@ export class PuppetRig {
     const visibleHead = rear ?? this.headTex;
     const matriarch = this.style.outfit === 'matriarch';
     const esya = this.style.outfit === 'esya';
+    let esyaProfileMirror = false;
     if (esya && !rear) {
       const [col, row] = FACE_UV_MAP[this.currentExpression];
       const expressionCells = [0, 1, 2, 4, 10, 7, 6, 13, 8, 9, 10, 11, 12, 13, 14, 15];
       let cell = expressionCells[row * 4 + col];
-      if (this.currentExpression === 'neutral' || this.currentExpression === 'angry') {
-        if ([1, 2, 4, 5, 6].includes(frame)) cell = sign > 0 ? 2 : 1;
+      if (this.currentExpression === 'neutral') {
+        if (frame === 2 || [4, 5, 6].includes(frame)) {
+          // Profile tile is photographed facing left; mirror only for rightward travel.
+          cell = 3;
+          esyaProfileMirror = sign > 0;
+        } else if (frame === 1) {
+          cell = sign > 0 ? 2 : 1;
+        }
       }
       selectCell(this.headTex, cell, 4);
     }
@@ -573,7 +580,7 @@ export class PuppetRig {
     }
     this.headPlane.position.set(hx + out.headOffsetX * boost + twitch * 0.32,
       hy + (dying ? 0 : jitter + out.headOffsetY * boost), -0.06);
-    this.headPlane.scaling.set(((this.isHero || matriarch) && !rear ? sign : 1) * scale * out.headScaleX * (1 + twitch * 0.35),
+    this.headPlane.scaling.set(((this.isHero || matriarch) && !rear ? sign : esyaProfileMirror ? -1 : 1) * scale * out.headScaleX * (1 + twitch * 0.35),
       scale * out.headScaleY * (1 - twitch * 0.35), 1);
     this.headPlane.rotation.z = angle;
 

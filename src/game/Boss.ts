@@ -492,7 +492,7 @@ export class Boss {
     this.sprite.setVisible(true);
     this.sprite.setPosition(this.pos.x, this.pos.z);
     this.sprite.setPose('idle');
-    this.sprite.setExpression('angry');
+    this.sprite.setExpression(this.def.id === 'esya' ? 'neutral' : 'angry');
 
     this.state = 'chase';
     this.stateTimer = 0;
@@ -1448,7 +1448,7 @@ export class Boss {
       this.sprite.setPose(moveRatio > 0.1 ? 'walk' : 'idle');
       this.sprite.animator.setState(this.phase === 2 ? 'rage' : moveRatio > 0.1 ? 'move' : 'idle');
       if (this.winceTimer <= 0) {
-        this.sprite.setExpression(this.phase === 2 ? 'laugh' : 'angry');
+        this.sprite.setExpression(this.phase === 2 ? 'laugh' : this.def.id === 'esya' ? 'neutral' : 'angry');
       }
       this.attackCooldown -= dt;
       if (this.attackCooldown <= 0) {
