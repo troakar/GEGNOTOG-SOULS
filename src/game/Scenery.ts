@@ -62,7 +62,7 @@ export class Scenery {
 
   constructor(scene:Scene, level:LevelConfig, seed:number, quality:number, key:DirectionalLight,
     floor:StandardMaterial, wall:StandardMaterial, trim:StandardMaterial) {
-    if(level.id==='onega_solar'){
+    if(level.id==='onega_solar' || level.id==='li_punk_club'){
       key.direction.set(-.35,-1,.38); key.intensity=1.05;
       floor.diffuseTexture=surface(scene,level,false);
       floor.specularColor=Color3.Black();
@@ -71,7 +71,7 @@ export class Scenery {
       const pano=MeshBuilder.CreatePlane('onegaWhiteSea',{width:60,height:33.75},scene);
       pano.position.set(0,12.7,21); pano.isPickable=false;
       const mat=new StandardMaterial('onegaBackdrop',scene);
-      mat.diffuseTexture=mat.emissiveTexture=new Texture(assetPath('assets/secret/gel/onega.webp'),scene);
+      mat.diffuseTexture=mat.emissiveTexture=new Texture(assetPath(level.id==='li_punk_club' ? 'assets/secret/li/club.webp' : 'assets/secret/gel/onega.webp'),scene);
       mat.diffuseColor=Color3.Black();mat.emissiveColor=Color3.White();mat.disableLighting=true;mat.backFaceCulling=false;mat.fogEnabled=false;
       pano.material=mat;this.materials.push(mat);this.meshes.push(pano);
       return;

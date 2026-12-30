@@ -14,6 +14,7 @@ import {
 } from '@babylonjs/core';
 import { ARENA_CONFIG } from '../config/arena';
 import { ASSETS, BODIES, assetPath } from '../config/assets';
+import { LiOrcs } from './LiOrcs';
 import { GelyaSun } from './GelyaSun';
 import { BOSS_ROSTER, type BossAttackDef, type BossDefinition } from '../config/bosses';
 import { BOSS_CONFIG } from '../config/entities';
@@ -212,6 +213,7 @@ export class Boss {
   private readonly beamTelMat: StandardMaterial;
   private beamAngle = 0;
   private gelyaSun: GelyaSun | null = null;
+  private liOrcs: LiOrcs | null = null;
   private beamStartAngle = 0;
   private beamTickTimer = 0;
 
@@ -442,7 +444,8 @@ export class Boss {
     this.maxHp = Math.round(bossDef.maxHp * hpMult);
     this.sprite.setFaceSheet(bossDef.face, Boolean(bossDef.staticFace));
     this.sprite.setBodyStyle(bossDef.body, bossDef.scale, bossDef.headSize, bossDef.headOffsetY);
-    this.sprite.setGelyaRig(bossDef.id==='gelya' ? assetPath('assets/secret/gel/rig.webp') : null);
+    this.sprite.setGelyaRig(bossDef.id==='li' ? assetPath('assets/secret/li/body.webp') : bossDef.id==='gelya' ? assetPath('assets/secret/gel/rig.webp') : null, bossDef.id==='li');
+    this.liOrcs?.dispose(); this.liOrcs = bossDef.id==='li' ? new LiOrcs(this.scene) : null;
     this.gelyaSun?.dispose(); this.gelyaSun = bossDef.id==='gelya' ? new GelyaSun(this.scene) : null;
     this.sprite.setAnimProfile(bossDef.id === 'gognitog' ? SPRITE_PROFILES.gognitog : SPRITE_PROFILES.bossDefault);
     this.sprite.setAfterimageTint(Color3.FromHexString(bossDef.accent));
@@ -507,6 +510,8 @@ export class Boss {
     this.sprite.animator.reset();
     this.sprite.clearAfterimages();
     this.companion.reset();
+    this.sprite.setLiBlue(false);
+    this.liOrcs?.reset();
     this.yarnBall.reset();
   }
 
@@ -561,6 +566,13 @@ export class Boss {
     this.flourishTimer = 0;
     this.healRing.setEnabled(false);
     this.yarnBall.reset();
+  }
+
+  canHitLiOrc(x:number,z:number,r:number):boolean { return this.liOrcs?.canHit(x,z,r) ?? false; }
+  hitLiOrc(x:number,z:number,r:number,damage:number,shake:(v:number)=>void):boolean {
+    if(!this.liOrcs?.hit(x,z,r))return false;
+    this.takeDamage(Math.max(1,Math.round(damage*.35)),shake,false,true);
+    return true;
   }
 
   takeDamage(amount: number, addShake: (v: number) => void, isHeavy = false, quiet = false): boolean {
@@ -1267,6 +1279,7 @@ export class Boss {
   }
 
   startDeathSequence(addShake: (v: number) => void): void {
+    this.liOrcs?.reset();
     this.clearHazards();
     if (!this.companion.startFarewell()) {
       this.companion.setVisible(false);
@@ -1367,6 +1380,7 @@ export class Boss {
 
     this.updateProjectiles(dt, player, addShake);
     this.yarnBall.update(dt, player, addShake);
+    if(this.state!=='phaseTransition' && !this.isDead())this.liOrcs?.update(dt,player,this.phase,addShake);
     this.companion.update(
       dt,
       player,
@@ -1701,6 +1715,12 @@ export class Boss {
       }
     }
 
+    if(this.def.id==='li'){
+      this.sprite.setLiBlue(this.phase===2);
+      const atk=this.currentAttack;
+      const f=this.state==='telegraph' ? 1 : this.state==='attack' ? (atk.type==='dash'?7:atk.type==='meleeCombo'?4:10) : null;
+      this.sprite.setGelyaFrame(f);
+    }
     if(this.def.id==='gelya'){
       const atk=this.currentAttack;
       const shoe=atk.type==='volley'&&atk.spriteKind==='creeper';
@@ -1933,6 +1953,7 @@ export class Boss {
     this.clearHazards();
     this.yarnBall.dispose();
     this.gelyaSun?.dispose();
+    this.liOrcs?.dispose();
     this.yarnTex.dispose();
     for (const tex of this.anekimTextures.values()) tex.dispose();
     this.anekimTextures.clear();

@@ -1,5 +1,5 @@
 import { FACES, assetPath } from './assets';
-import { IS_GELYA } from './secretGelyaRoute';
+import { IS_GELYA, IS_LI } from './secretGelyaRoute';
 
 export type PuppetOutfit =
   | 'knight'
@@ -126,7 +126,7 @@ export type BossAttackDef =
     };
 
 export interface BossDefinition {
-  id: 'roma' | 'dasha' | 'troakar' | 'anekim' | 'gognitog' | 'gelya';
+  id: 'roma' | 'dasha' | 'troakar' | 'anekim' | 'gognitog' | 'gelya' | 'li';
   name: string;
   title: string;
   phase2Title: string;
@@ -607,3 +607,24 @@ if (IS_GELYA) {
     ]
   });
 }
+
+if (IS_LI) BOSS_ROSTER.push({
+  id:'li',name:'LI',title:'LI — TURBOTRANCE',phase2Title:'LI — PETROLEUM BLUE',
+  face:assetPath('assets/secret/li/heads.webp'),accent:'#ff4688',
+  maxHp:850,moveSpeed:4.2,moveSpeedP2:5.6,scale:.96,headSize:1.55,headOffsetY:3.9,
+  introQuote:'«Это не танцпол для слабонервных. Добро пожаловать в TURBOTRANCE.»',
+  cardBio:'Секретная резидентка панк-клуба. Вторая фаза — синие волосы и ускоренный ритм.',
+  victoryQuote:'«Рейв окончен.»',phase2Banner:'TURBOTRANCE — BLUE SHIFT',
+  body:{outfit:'street',torsoWidth:52,torsoHeight:96,limbLength:56,limbWidth:16,primary:'#151419',secondary:'#23222a',accent:'#ff4688',trim:'#dbcbdc',skin:'#e8c4aa'},
+  attacks:[
+    {type:'dash',name:'TURBO DASH',telegraph:.8,recovery:.65,damage:16,color:[1,.22,.46],speed:13,duration:.65},
+    {type:'radialWave',name:'BASS DROP',telegraph:.95,recovery:.75,damage:15,color:[.9,.2,.65],rings:2,speed:9,maxRadius:13},
+    {type:'meleeCombo',name:'MOSH PIT',telegraph:.65,recovery:.7,damage:12,color:[1,.45,.65],hits:3,range:4.4},
+    {type:'beam',name:'ACID TRANCE',telegraphTrack:.7,telegraphLock:.45,duration:.8,recovery:.8,damage:12,color:[.48,.65,1],sweepRad:.65,width:1.4}
+  ],
+  finale:[
+    {type:'dash',name:'BLUE SHIFT',telegraph:.72,recovery:.58,damage:18,color:[.18,.7,1],speed:17,duration:.7,leaveGhosts:true},
+    {type:'radialWave',name:'DOUBLE DROP',telegraph:.8,recovery:.7,damage:17,color:[.22,.75,1],rings:2,speed:11,maxRadius:14},
+    {type:'meleeCombo',name:'TURBO MOSH',telegraph:.58,recovery:.62,damage:14,color:[.3,.65,1],hits:3,range:4.8}
+  ]
+});

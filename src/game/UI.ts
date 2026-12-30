@@ -1,7 +1,7 @@
 import { QUALITY_NAMES } from '../config/retro';
 import { ASSETS, CREATURES, FACES, PROPS } from '../config/assets';
 import { BOSS_ROSTER, type BossDefinition } from '../config/bosses';
-import { IS_GELYA } from '../config/secretGelyaRoute';
+import { SECRET_BOSS, SECRET_LEVEL } from '../config/secretGelyaRoute';
 import { LEVELS } from '../config/levels';
 import type { RetroSettings } from '../config/retro';
 import { glamourFrameUrl } from './AnekimArt';
@@ -183,7 +183,7 @@ export class UI {
       this.callbacks.onSelectWeapon('gun');
     });
 
-    const bossCardsHtml = BOSS_ROSTER.filter(b => !IS_GELYA || b.id==='gelya').map(
+    const bossCardsHtml = BOSS_ROSTER.filter(b => !SECRET_BOSS || b.id===SECRET_BOSS).map(
       (boss) => `
         <button type="button" class="hero-card" data-boss="${boss.id}" style="--hero-accent: ${boss.accent}">
           <span class="hero-portrait" style="background-image: url('${boss.face}'); background-size: ${boss.staticFace ? 'contain' : '400% 400%'}; background-position: ${boss.staticFace ? 'center' : '0% 0%'}"></span>
@@ -193,7 +193,7 @@ export class UI {
     ).join('');
 
     const levelTabsHtml = LEVELS.map(
-      (lvl, idx) => IS_GELYA && lvl.id!=='onega_solar' ? '' : `
+      (lvl, idx) => SECRET_LEVEL && lvl.id!==SECRET_LEVEL ? '' : `
         <button type="button" class="level-tab" data-level="${idx}">
           <span class="level-num">${lvl.numeral}</span>
           <span class="level-title">${lvl.name}</span>
@@ -677,14 +677,14 @@ export class UI {
     if (snap.phase === 'victory') {
       const stagePos = PROGRESSION_ORDER.indexOf(snap.selectedBossId);
       const isFinalClear = snap.selectedBossId === 'gognitog';
-      const secretClear = snap.selectedBossId === 'gelya';
+      const secretClear = snap.selectedBossId === 'gelya' || snap.selectedBossId === 'li';
       const nextStage = !isFinalClear && stagePos >= 0 ? STAGE_INTROS[stagePos + 1] : null;
       this.endOverlay.classList.add('victory');
       this.endOverlay.classList.remove('defeat');
-      this.endTitleEl.textContent = secretClear ? 'СОЛНЕЧНАЯ ДЕВУШКА ПОВЕРЖЕНА' : isFinalClear
+      this.endTitleEl.textContent = snap.selectedBossId === 'li' ? 'TURBOTRANCE ПОВЕРЖЕНА' : secretClear ? 'СОЛНЕЧНАЯ ДЕВУШКА ПОВЕРЖЕНА' : isFinalClear
         ? 'ГОГНИТОГ ПОВЕРЖЕНА'
         : 'ЭТАП ПРОЙДЕН';
-      this.endSubEl.textContent = secretClear ? 'Онега пережила ещё один солнечный день.' : isFinalClear
+      this.endSubEl.textContent = snap.selectedBossId === 'li' ? 'Рейв окончен.' : secretClear ? 'Онега пережила ещё один солнечный день.' : isFinalClear
         ? '«Администрация с крайним неудовольствием фиксирует ваш допуск. С наступающим, сука.»'
         : nextStage
           ? `${nextStage.title} — ${nextStage.lines[0]}`

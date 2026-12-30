@@ -1,5 +1,5 @@
 import type { BossDefinition } from './bosses';
-import { IS_GELYA } from './secretGelyaRoute';
+import { IS_GELYA, IS_LI } from './secretGelyaRoute';
 
 export interface LevelConfig {
   id: string;
@@ -80,4 +80,10 @@ if (IS_GELYA) LEVELS.push({
   id:'onega_solar',numeral:'☼',name:'ОНЕГА · БЕЛОЕ МОРЕ',defaultBossId:'gelya',hpMult:1,
   floor:'#e3c3cf',wall:'#98daf5',fog:'#c0e8fa',density:.004,sky:'#def8ff',sun:'#fff0af',
   glow:'#ff8bc5',grade:'#ffffff',sides:20,pattern:'concrete',pool:[],anchors:[]
+});
+
+if (IS_LI) LEVELS.push({
+  id:'li_punk_club',numeral:'⚡',name:'TURBOTRANCE · ПАНК-КЛУБ',defaultBossId:'li',hpMult:1,
+  floor:'#7d536e',wall:'#51374f',fog:'#26182c',density:.008,sky:'#2f203c',sun:'#6cb9ff',
+  glow:'#ff419f',grade:'#f8d8ff',sides:20,pattern:'parquet',pool:[],anchors:[]
 });

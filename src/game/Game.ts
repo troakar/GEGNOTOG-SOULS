@@ -3,7 +3,7 @@ import { BOSS_ROSTER, type BossDefinition } from '../config/bosses';
 import { BOSS_CONFIG, MACHINE_GUN_CONFIG, PLAYER_CONFIG } from '../config/entities';
 import { initialQuality } from '../config/retro';
 import { LEVELS, seeded } from '../config/levels';
-import { IS_GELYA } from '../config/secretGelyaRoute';
+import { SECRET_BOSS, SECRET_LEVEL } from '../config/secretGelyaRoute';
 import { Arena } from './Arena';
 import { AssetOrchestrator } from './AssetOrchestrator';
 import { AudioManager } from './AudioManager';
@@ -36,7 +36,7 @@ export class Game {
   private readonly ui: UI;
 
   private phase: GamePhase = 'title';
-  private levelIndex = IS_GELYA ? LEVELS.findIndex(l=>l.id==='onega_solar') : 0;
+  private levelIndex = SECRET_LEVEL ? LEVELS.findIndex(l=>l.id===SECRET_LEVEL) : 0;
   private arenaIndex = 0;
   private lastArena = -1;
   private seed = Number(new URLSearchParams(location.search).get('seed') ?? Date.now()) >>> 0;
@@ -45,7 +45,7 @@ export class Game {
   private finalPreambleEnd = 0;
   private introTitle = '';
   private introBody = '';
-  private selectedBoss: BossDefinition = IS_GELYA ? BOSS_ROSTER.find(b=>b.id==='gelya')! : BOSS_ROSTER[0];
+  private selectedBoss: BossDefinition = SECRET_BOSS ? BOSS_ROSTER.find(b=>b.id===SECRET_BOSS)! : BOSS_ROSTER[0];
   private hitstopTimer = 0;
 
   private playerName = 'БЕЗЫМЯННЫЙ';
@@ -122,7 +122,7 @@ export class Game {
         this.startFight();
       },
       onNextLevel: () => {
-        if (IS_GELYA) return;
+        if (SECRET_BOSS) return;
         this.audio.unlock();
         this.audio.play('uiSelect');
         const curIdx = PROGRESSION_ORDER.indexOf(this.selectedBoss.id);
@@ -144,7 +144,7 @@ export class Game {
       },
       onSelectBoss: (bossId) => {
         this.audio.unlock();
-        const found = BOSS_ROSTER.find((b) => b.id === bossId && (IS_GELYA ? b.id==='gelya' : b.id!=='gelya'));
+        const found = BOSS_ROSTER.find((b) => b.id === bossId && (!SECRET_BOSS || b.id===SECRET_BOSS));
         if (found) {
           this.selectedBoss = found;
           this.assets.prefetchBoss(this.scene, found.id);
@@ -154,7 +154,7 @@ export class Game {
         }
       },
       onSelectLevel: (idx) => {
-        if (IS_GELYA && LEVELS[idx]?.id !== 'onega_solar') return;
+        if (SECRET_LEVEL && LEVELS[idx]?.id !== SECRET_LEVEL) return;
         this.audio.unlock();
         this.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, idx));
         this.manualLevelChosen = true;
@@ -237,6 +237,7 @@ export class Game {
 
   private homeArenaForBoss(id: BossDefinition['id']): number {
     switch (id) {
+      case 'li': return LEVELS.findIndex(l=>l.id==='li_punk_club');
       case 'gelya': return LEVELS.findIndex(l=>l.id==='onega_solar');
       case 'roma':
         return 0; // I · Квартира на Удельной
@@ -280,8 +281,8 @@ export class Game {
     this.glamourTimer = 0;
     this.attempts = Math.max(1, this.totalDeaths + 1);
     const stageCard = STAGE_INTROS.find((s) => s.bossId === this.selectedBoss.id) ?? STAGE_INTROS[0];
-    this.introTitle = IS_GELYA ? 'СЕКРЕТНАЯ ВСТРЕЧА — ОНЕГА · БЕЛОЕ МОРЕ' : stageCard.title;
-    this.introBody = IS_GELYA ? this.selectedBoss.introQuote : `${stageCard.lines.join('\n')}\n\n${this.selectedBoss.name} — ${this.selectedBoss.introQuote}`;
+    this.introTitle = SECRET_BOSS ? 'СЕКРЕТНАЯ ВСТРЕЧА — ' + LEVELS[this.levelIndex].name : stageCard.title;
+    this.introBody = SECRET_BOSS ? this.selectedBoss.introQuote : `${stageCard.lines.join('\n')}\n\n${this.selectedBoss.name} — ${this.selectedBoss.introQuote}`;
     this.phase = 'intro';
     this.introEnd = performance.now() + 2800;
     this.input.setPlaying(false);
@@ -337,6 +338,7 @@ export class Game {
             }
           },
           (bx, bz) =>
+            this.boss.hitLiOrc(bx,bz,.5,MACHINE_GUN_CONFIG.damage,shakeFn) ||
             this.boss.tryDeflectYarnBall(bx, bz, 0.5, this.player.pos.x, this.player.pos.z, false, shakeFn) ||
             this.boss.deflectProjectiles(bx, bz, 0.55, this.player.pos.x, this.player.pos.z, false, shakeFn),
         );
@@ -368,7 +370,10 @@ export class Game {
             this.ps1.addChroma(0.018);
           }
           const dist = Math.hypot(hitCenter.x - this.boss.pos.x, hitCenter.z - this.boss.pos.z);
-          if (dist <= BOSS_CONFIG.radius + PLAYER_CONFIG.attackRange * 0.48) {
+          if (this.boss.canHitLiOrc(hitCenter.x,hitCenter.z,PLAYER_CONFIG.attackRange*.55)) {
+            const {damage}=this.player.consumeHitDamage();
+            this.boss.hitLiOrc(hitCenter.x,hitCenter.z,PLAYER_CONFIG.attackRange*.55,damage,shakeFn);
+          } else if (dist <= BOSS_CONFIG.radius + PLAYER_CONFIG.attackRange * 0.48) {
             const { damage, isHeavy } = this.player.consumeHitDamage();
             if (this.boss.takeDamage(damage, shakeFn, isHeavy)) {
               const kbDirX = this.boss.pos.x - this.player.pos.x;

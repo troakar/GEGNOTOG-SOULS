@@ -82,6 +82,8 @@ export class PuppetRig {
   private bodyTex: Texture;
   private walkTex: Texture | null = null;
   private gelyaBody: Texture | null = null;
+  private liRig = false;
+  private liBlue = false;
   private gelyaFrame: number | null = null;
   readonly atlas = new FighterAtlas();
 
@@ -251,10 +253,13 @@ export class PuppetRig {
     selectCell(this.bodyTex, this.atlas.frame, 4);
   }
 
-  setGelyaRig(path: string | null): void {
+  setGelyaRig(path: string | null, li = false): void {
+    this.liRig = li; this.liBlue = false;
     this.gelyaBody = path ? loadFaceTex(this.scene,path,false) : null;
     this.gelyaFrame = null;
   }
+
+  setLiBlue(blue: boolean): void { this.liBlue = blue; }
 
   setGelyaFrame(frame: number | null): void { this.gelyaFrame = frame; }
 
@@ -560,7 +565,29 @@ export class PuppetRig {
       scale * out.headScaleY * (1 - twitch * 0.35), 1);
     this.headPlane.rotation.z = angle;
 
-    if(this.gelyaBody){
+    if(this.gelyaBody && this.liRig){
+      const f = dying ? 14 : this.animator.takingHit ? 11 : this.gelyaFrame ??
+        (this.pose==='walk' ? 2+Math.floor(this.animTime*7)%2 : this.pose==='block' ? 1 :
+        this.pose==='windup' ? 1 : this.pose==='attack' ? 4 : this.pose==='cast' ? 10 : this.pose==='hurt' ? 12 : 0);
+      selectCell(this.gelyaBody,f,4);
+      this.bodyMat.diffuseTexture=this.bodyMat.emissiveTexture=this.gelyaBody;
+      const side=this.facingSign;
+      const magnitude=Math.abs(this.bodyPlane.scaling.y);
+      this.bodyPlane.scaling.x=side*magnitude;
+      this.bodyPlane.position.y=this.bodyHeight*magnitude*.5;
+      const points=[[.49,.055],[.49,.09],[.54,.12],[.48,.13],[.49,.12],[.53,.1],[.39,.12],[.34,.12],
+        [.52,.34],[.51,.055],[.53,.135],[.29,.21],[.59,.23],[.71,.5],[.76,.75],[.49,.17]];
+      const [x,y]=points[f];
+      let expression = dying || f===11 || f===12 || f===14 ? 6 : f===4 || f===5 || f===6 || f===7 || f===10 ? 5 : 2;
+      if(f===0 || f===1)expression=side>0?2:1;
+      selectCell(this.headTex,expression+(this.liBlue?8:0),4);
+      this.headMat.diffuseTexture=this.headMat.emissiveTexture=this.headTex;
+      const size=this.bodyHeight*magnitude*.275;
+      // Atlas chin and neck base are approximately 87% down the head cell.
+      this.headPlane.position.set(side*(x-.5)*this.bodyWidth*magnitude,(1-y)*this.bodyHeight*magnitude+size*.35,-.08);
+      this.headPlane.scaling.set((expression===5 || expression===6 ? -side : 1)*size/this.initialHeadSize,size/this.initialHeadSize,1);
+      this.headPlane.rotation.z=f===14? -side*1.1:0;
+    } else if(this.gelyaBody){
       const f = dying ? 13 : this.animator.takingHit ? 12 : this.gelyaFrame ??
         (this.pose==='walk' ? 2+Math.floor(this.animTime*7)%2 : this.pose==='block' ? 1 :
         this.pose==='windup' ? 6 : this.pose==='attack' ? 9 : this.pose==='cast' ? 6 : this.pose==='hurt' ? 12 : 0);

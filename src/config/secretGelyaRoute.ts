@@ -1,5 +1,9 @@
-// The encounter is opt-in. No regular campaign slot or unlock flag is created.
+// Secret encounters remain outside regular campaign progression.
 const query = new URLSearchParams(location.search);
-export const IS_GELYA = [...query.keys()].some(k => k.trim().toUpperCase() === 'GELYA')
-  || query.get('boss')?.trim().toUpperCase() === 'GELYA'
-  || location.hash.slice(1).trim().toUpperCase() === 'GELYA';
+const requested = (name: string) => [...query.keys()].some(k => k.trim().toUpperCase() === name)
+  || query.get('boss')?.trim().toUpperCase() === name
+  || location.hash.slice(1).trim().toUpperCase() === name;
+export const IS_LI = requested('LI');
+export const IS_GELYA = !IS_LI && requested('GELYA');
+export const SECRET_BOSS = IS_LI ? 'li' : IS_GELYA ? 'gelya' : null;
+export const SECRET_LEVEL = IS_LI ? 'li_punk_club' : IS_GELYA ? 'onega_solar' : null;
