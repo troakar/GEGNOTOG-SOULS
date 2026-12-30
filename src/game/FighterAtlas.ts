@@ -7,7 +7,7 @@ import walkAnchors from './walkAnchors.json';
 
 export const costumes = {
   knight: 'uninvited', gunner: 'uninvited', shaman: 'roma', tailor: 'dasha',
-  heretic: 'troakar', street: 'anekim', matriarch: 'gognitog', esya: 'esya',
+  heretic: 'troakar', street: 'anekim', matriarch: 'gognitog', esya: 'esya', nastasya: 'nastasya',
 } as const satisfies Record<PuppetOutfit, keyof typeof anchors>;
 
 // Same row ordering as the fitting room. Left, straight back, right.
@@ -66,8 +66,10 @@ export class FighterAtlas {
   private back = false;
   frame = 1;
   mask = 1;
-  get depthWalk(): boolean { return this.frame >= 16; }
-  get rearWalk(): boolean { return this.frame >= 20; }
+  fullWalk = false;
+  get walkSheet(): boolean { return this.frame >= 16; }
+  get depthWalk(): boolean { return this.frame >= 16 && this.frame < 24; }
+  get rearWalk(): boolean { return this.frame >= 20 && this.frame < 24; }
 
   reset(): void {
     this.cycle = this.guard = 0;
@@ -109,6 +111,7 @@ export class FighterAtlas {
       // Four independent contact/passing poses per depth direction.
       if (this.direction === 0) this.frame = 16 + beat;
       else if (this.direction === 3) this.frame = 20 + beat;
+      else if (this.fullWalk) this.frame = (this.direction === 1 ? 24 : 28) + beat;
       else this.frame = beat % 2 ? 5 : beat === 2 && speed > 0.78 ? 6 : 4;
     } else this.frame = this.direction;
 
@@ -121,10 +124,10 @@ export class FighterAtlas {
   selectRear(tex: Texture, outfit: PuppetOutfit, facing: number): boolean {
     const name = costumes[outfit];
     const walkingAway = this.rearWalk;
-    const reversePunch = this.frame === 9 && name !== 'esya';
+    const reversePunch = this.frame === 9 && name !== 'esya' && name !== 'nastasya';
     if (name === 'uninvited' || !(this.frame === 3 || walkingAway || reversePunch)) return false;
     const column = this.back && !reversePunch ? 1 : facing < 0 ? 0 : 2;
-    if (name === 'esya') { selectCell(tex, column, 3, 1); return true; }
+    if ((name === 'esya' || name === 'nastasya')) { selectCell(tex, column, 3, 1); return true; }
     tex.uScale = 1 / 3;
     tex.vScale = 1 / 5;
     tex.uOffset = column / 3;
@@ -133,7 +136,7 @@ export class FighterAtlas {
   }
 
   anchor(outfit: PuppetOutfit): number[] {
-    return this.depthWalk ? walkAnchors[costumes[outfit]][this.frame - 16]
+    return this.walkSheet ? walkAnchors[costumes[outfit]][this.frame - 16]
       : anchors[costumes[outfit]][this.frame];
   }
 }

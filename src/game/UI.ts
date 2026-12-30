@@ -184,9 +184,9 @@ export class UI {
 
     const bossCardsHtml = BOSS_ROSTER.map(
       (boss) => `
-        <button type="button" class="hero-card${boss.id === 'esya' ? ' secret-boss' : ''}" data-boss="${boss.id}" style="--hero-accent: ${boss.accent}">
+        <button type="button" class="hero-card${(boss.id === 'esya' || boss.id === 'nastasya') ? ' secret-boss' : ''}" data-boss="${boss.id}" style="--hero-accent: ${boss.accent}">
           <span class="hero-portrait" style="background-image: url('${boss.face}'); background-size: ${boss.staticFace ? 'contain' : '400% 400%'}; background-position: ${boss.staticFace ? 'center' : '0% 0%'}"></span>
-          <span class="hero-name">${boss.name}</span>${boss.id === 'esya' ? '<span class="secret-tag">SECRET</span>' : ''}
+          <span class="hero-name">${boss.name}</span>${(boss.id === 'esya' || boss.id === 'nastasya') ? '<span class="secret-tag">SECRET</span>' : ''}
         </button>
       `,
     ).join('');
@@ -676,7 +676,7 @@ export class UI {
     if (snap.phase === 'victory') {
       const stagePos = PROGRESSION_ORDER.indexOf(snap.selectedBossId);
       const isFinalClear = snap.selectedBossId === 'gognitog';
-      const isSecretClear = snap.selectedBossId === 'esya';
+      const isSecretClear = snap.selectedBossId === 'esya' || snap.selectedBossId === 'nastasya';
       const nextStage = !isFinalClear && stagePos >= 0 ? STAGE_INTROS[stagePos + 1] : null;
       this.endOverlay.classList.add('victory');
       this.endOverlay.classList.remove('defeat');

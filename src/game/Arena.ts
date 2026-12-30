@@ -138,6 +138,8 @@ export class Arena {
 
   loadLevel(level: LevelConfig, seed=1, quality=1): void {
     this.museum=level.id==='net_nala_dendur';
+    const offset=ARENA_CONFIG.camera.offset;
+    this.camBaseOffset.set(offset.x, level.pattern==='dock'?13.4:offset.y, level.pattern==='dock'?-24.5:offset.z);
     const color = Color3.FromHexString;
     this.scene.fogColor = color(level.fog);
     this.scene.clearColor = Color4.FromColor3(this.scene.fogColor);

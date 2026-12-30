@@ -205,6 +205,12 @@ export class Game {
       },
     });
 
+    const invited = BOSS_ROSTER.find(b => b.id === 'nastasya');
+    if (invited) {
+      this.selectedBoss = invited;
+      this.levelIndex = this.homeArenaForBoss(invited.id);
+      this.assets.prefetchBoss(this.scene, invited.id);
+    }
     this.applyLevelAndBoss();
     this.assets.startBackgroundPrefetch(this.scene);
 
@@ -243,11 +249,13 @@ export class Game {
         return 2; // III · Полуночный парк
       case 'troakar':
         return 3; // IV · Мёртвая материя
+      case 'nastasya':
+        return Math.max(0, LEVELS.findIndex(l => l.id === 'doom_dock'));
       case 'esya':
         return Math.max(0, LEVELS.findIndex(l => l.id === 'juicy_nightclub'));
       case 'gognitog': {
         // Random between all arenas for Gognitog (excluding last repeated)
-        const pool = LEVELS.map((_, i) => i).filter((i) => i !== this.lastArena && LEVELS[i].id !== 'juicy_nightclub');
+        const pool = LEVELS.map((_, i) => i).filter((i) => i !== this.lastArena && LEVELS[i].id !== 'juicy_nightclub' && LEVELS[i].id !== 'doom_dock');
         return pool[Math.floor(seeded((this.seed + Date.now()) >>> 0)() * pool.length)] ?? LEVELS.findIndex(l => l.id === 'net_nala_dendur');
       }
     }

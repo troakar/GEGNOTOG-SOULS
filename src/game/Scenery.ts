@@ -23,7 +23,7 @@ function surface(scene: Scene, level: LevelConfig, wall: boolean) {
   const rand = seeded(level.sides + Number(wall));
   const tex = paint(scene,128,c=>{
     c.fillStyle = '#aaa'; c.fillRect(0,0,128,128);
-    const step = wall ? 32 : ({parquet:16, concrete:64, ice:64, sand:128, marble:32, stone:32, club:32})[level.pattern];
+    const step = wall ? 32 : ({parquet:16, concrete:64, ice:64, sand:128, marble:32, stone:32, club:32, dock:64})[level.pattern];
     for(let y=0;y<128;y+=step) {
       const w = wall || step===16 ? 64 : step;
       for(let x=-(y/step%2)*w/2;x<128;x+=w) {
@@ -62,12 +62,14 @@ export class Scenery {
   private clubBeams: { beam: Mesh; pool: Mesh; x: number; phase: number; }[]=[];
   private clubGlow: StandardMaterial[]=[];
   private clubBall?: BillboardSprite;
+  private dockSea?: Texture;
+  private dockFog: Mesh[]=[];
 
   constructor(scene:Scene, level:LevelConfig, seed:number, quality:number, key:DirectionalLight,
     floor:StandardMaterial, wall:StandardMaterial, trim:StandardMaterial) {
     const rand=seeded(seed);
     const lit=quality>0, ultra=quality===2;
-    const museum=level.pattern==='stone', park=level.pattern==='ice', desert=level.pattern==='sand', club=level.pattern==='club';
+    const museum=level.pattern==='stone', park=level.pattern==='ice', desert=level.pattern==='sand', club=level.pattern==='club', dock=level.pattern==='dock';
     const glow=hex(level.glow);
     key.direction.set(desert?-.98:-.45,desert?-.34:-1,.38);
     key.intensity=(desert?1.24:.78)+rand()*.1;
@@ -77,16 +79,23 @@ export class Scenery {
       tex.wrapU=tex.wrapV=Texture.WRAP_ADDRESSMODE;
       return tex;
     };
+    const dockTexture=(name:string, uScale=1, vScale=1)=>{
+      const tex=new Texture(assetPath('assets/dock/'+name+'.webp'),scene);
+      tex.uScale=uScale;tex.vScale=vScale;tex.wrapU=tex.wrapV=Texture.WRAP_ADDRESSMODE;return tex;
+    };
     floor.emissiveTexture=null;
     floor.emissiveColor.set(0,0,0);
-    floor.diffuseTexture=club?clubTexture('dancefloor',5,5):surface(scene,level,false);
-    wall.diffuseTexture=club?clubTexture('velvet',2,1):surface(scene,level,true);
-    floor.specularColor=Color3.White().scale(club?.43:park?.36:museum?.18:.04);
-    floor.specularPower=club?64:park?16:40;
+    floor.diffuseTexture=club?clubTexture('dancefloor',5,5):dock?dockTexture('wet_concrete',4,4):surface(scene,level,false);
+    wall.diffuseTexture=club?clubTexture('velvet',2,1):dock?dockTexture('retaining_wall',2,1):surface(scene,level,true);
+    floor.specularColor=Color3.White().scale(club?.43:dock?.52:park?.36:museum?.18:.04);
+    floor.specularPower=club?64:dock?70:park?16:40;
     if(club) {
       floor.emissiveTexture=floor.diffuseTexture;
       floor.emissiveColor.set(.36,.26,.41);
       key.intensity=.93;
+    } else if(dock){
+      key.direction.set(-.35,-.65,.45);key.intensity=.62;
+      floor.emissiveTexture=floor.diffuseTexture;floor.emissiveColor.set(.06,.08,.10);
     }
 
     const material=(color:Color3,emission=false)=>{
@@ -129,7 +138,7 @@ export class Scenery {
       return [x, z];
     };
     const prop = (name: string, x: number, z: number, size: number, y = 0, tilt = 0, keepOutside = false): [number, number] => {
-      const baseName = name.replace(/^(props|club)\//, '');
+      const baseName = name.replace(/^(props|club|dock)\//, '');
       const luminous = name.startsWith('club/') || ['linux', 'lamp', 'lights', 'atm', 'cursed_tv', 'solar_eye'].includes(baseName);
       const flatWall = ['wallpaper', 'relief', 'banner', 'eye_banner', 'lights'].includes(baseName);
       const alignToWall = !keepOutside && WALL_ALIGNED.has(baseName);
@@ -174,7 +183,7 @@ export class Scenery {
         lastDesk = { px, pz, size, yaw: wallYaw };
       }
 
-      const relPath = name.startsWith('club/') ? `assets/${name}.webp` : name.startsWith('props/') ? `assets/${name}.png` : `assets/arena/${name}.png`;
+      const relPath = (name.startsWith('club/') || name.startsWith('dock/')) ? `assets/${name}.webp` : name.startsWith('props/') ? `assets/${name}.png` : `assets/arena/${name}.png`;
       const sprite = new BillboardSprite(scene, {
         name: baseName,
         asset: { path: assetPath(relPath), width: size, height: size, yOffset: size / 2 },
@@ -182,8 +191,8 @@ export class Scenery {
         withShadow: lit && py === 0 && !flatWall,
         shadowRadius: size * 0.26,
         preserveAspect: true,
-        animProfile: name.startsWith('club/') ? undefined : profileForProp(name),
-        emissiveTint: luminous ? Color3.White() : hex(level.sky).scale(0.75),
+        animProfile: (name.startsWith('club/') || name.startsWith('dock/')) ? undefined : profileForProp(name),
+        emissiveTint: luminous ? Color3.White() : dock ? hex('#d8e1eb') : hex(level.sky).scale(0.75),
       });
       sprite.setPosition(px, pz, py);
       if (wallYaw !== null) {
@@ -227,7 +236,7 @@ export class Scenery {
       m.scaling.y=h;m.rotation.y=a;m.position.set(16*Math.sin(a),h/2-.14,16*Math.cos(a));
     }
     for (const args of level.anchors) prop(...args);
-    if (!club) for (const side of [-1, 1]) {
+    if (!club && !dock) for (const side of [-1, 1]) {
       for (let i = 0; i < 5; i++) {
         const a = (museum ? 1.13 : 0.74) + i * (museum ? 0.23 : 0.305) + rand() * 0.08;
         const name = level.pool[(i + Math.floor(rand() * level.pool.length)) % level.pool.length];
@@ -317,6 +326,53 @@ export class Scenery {
       sign.emissiveColor=Color3.Black();
       sign.fogEnabled=false;
       soft(0,11.7,18.5,8,2.4,sign);
+    } else if(dock){
+      // A playable wet concrete dock framed by a cold ocean and an immense spectral submarine.
+      const photo=material(Color3.Black(),true);
+      photo.emissiveTexture=dockTexture('submarine_backdrop');
+      photo.emissiveTexture.hasAlpha=true;photo.opacityTexture=photo.emissiveTexture;photo.disableDepthWrite=true;
+      photo.fogEnabled=false;photo.backFaceCulling=false;
+      soft(0,4.0,23.5,37,13.95,photo);
+      const ocean=material(hex('#8a9eae'));
+      this.dockSea=dockTexture('seawater',8,8);
+      ocean.diffuseTexture=this.dockSea;
+      ocean.specularColor=hex('#9caaba');ocean.specularPower=75;
+      ocean.emissiveTexture=this.dockSea;ocean.emissiveColor.set(.06,.09,.13);
+      soft(0,-.55,3,95,85,ocean,true);
+      // The collision circle remains the battle footprint; concrete extensions frame the playable pier.
+      const wet=material(hex('#b7bec4'));wet.diffuseTexture=dockTexture('wet_concrete',5,4);
+      wet.specularColor=hex('#a2acbb');wet.specularPower=60;
+      const rust=material(hex('#555961'));rust.diffuseTexture=dockTexture('rusted_steel',3,2);
+      box(0,-.32,0,33.8,.60,33.8,wet);
+      box(0,-.20,19,14.4,.4,14,wet);
+      box(-20,-.26,9,7,.54,30,wet);
+      for(const side of [-1,1]){
+        for(let i=0;i<5;i++){
+          const z=14-i*6.4;
+          prop('dock/bollard',side*16.8,z,1.8,0,0,true);
+          if(i<4)box(side*16.8,.62,z-3.2,.045,.045,6.0,rust);
+        }
+        prop('dock/fence_segment',side*12.7,14.2,5.1,0,0,true);
+        prop('dock/concrete_block',side*13.4,10.4,3.8,0,0,true);
+      }
+      prop('dock/girder_heap',-16.3,-1.7,4.0,0,0,true);
+      prop('dock/steel_ladder',-18,5,4.5,0,0,true);
+      prop('dock/steel_hatch',-10.5,17.1,3.0,0,0,true);
+      prop('dock/harbor_beacon',-7.5,16.3,4.8,0,0,true);
+      prop('dock/shipping_crate',-16.3,8.5,3.1,0,0,true);
+      prop('dock/winch',12.4,16.7,3.5,0,0,true);
+      prop('dock/tire_stack',-18.0,13,3.0,0,0,true);
+      prop('dock/anchor',9.0,19,4.2,0,0,true);
+      prop('dock/broken_railing',14.4,18,4.2,0,0,true);
+      prop('dock/pipe_flange',-12.4,17.4,2.4,0,0,true);
+      prop('dock/life_buoy',-16.6,14.6,2.2,0,0,true);
+      prop('dock/barrier',-10.5,12.7,3.6,0,0,true);
+      prop('dock/electrical_cabinet',-16.3,4.8,3.2,0,0,true);
+      if(lit){
+        const mist=haze(hex('#8194a7'));
+        mist.alphaMode=Engine.ALPHA_COMBINE;mist.alpha=.23;mist.fogEnabled=false;
+        for(let i=0;i<5;i++) this.dockFog.push(soft(-20+i*10,1.2,20+i%2,16,5.0,mist));
+      }
     } else if(park){
       this.flicker=halo??undefined;
       for(const x of [-12,-6,6,12]){
@@ -524,6 +580,8 @@ export class Scenery {
       const base=i===0?hex('#ff4ba6'):hex('#5079ff');
       m.emissiveColor.copyFrom(base.scale(.84+.16*Math.sin(this.time*2.4+i)));
     }
+    if(this.dockSea){this.dockSea.uOffset=this.time*.006;this.dockSea.vOffset=this.time*.004;}
+    for(const [i,m] of this.dockFog.entries())m.position.x=-20+i*10+Math.sin(this.time*.23+i)*2.8;
     if(this.clubBall)this.clubBall.setManualTilt(Math.sin(this.time*.65)*.05);
     for(const sprite of this.props)sprite.updateAnimation(dt,0,0);
   }

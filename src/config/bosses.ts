@@ -8,7 +8,8 @@ export type PuppetOutfit =
   | 'heretic'
   | 'street'
   | 'matriarch'
-  | 'esya';
+  | 'esya'
+  | 'nastasya';
 
 export interface BodyStyleConfig {
   outfit: PuppetOutfit;
@@ -125,7 +126,7 @@ export type BossAttackDef =
     };
 
 export interface BossDefinition {
-  id: 'roma' | 'dasha' | 'troakar' | 'anekim' | 'gognitog' | 'esya';
+  id: 'roma' | 'dasha' | 'troakar' | 'anekim' | 'gognitog' | 'esya' | 'nastasya';
   name: string;
   title: string;
   phase2Title: string;
@@ -156,6 +157,9 @@ export interface BossDefinition {
   attacks: BossAttackDef[];
   finale?: BossAttackDef[];
 }
+
+// Secret invitation is session URL-only; do not persist via localStorage.
+export const NASTASYA_ACCESS = typeof location !== 'undefined' && (new URLSearchParams(location.search).has('NASTASYA') || location.hash === '#NASTASYA');
 
 export const BOSS_ROSTER: BossDefinition[] = [
   {
@@ -595,6 +599,44 @@ export const BOSS_ROSTER: BossDefinition[] = [
         damage: 15, color: [1, 0.28, 0.65], hits: 3, range: 4.5 },
     ],
   },
+  ...(NASTASYA_ACCESS ? [{
+    id: 'nastasya',
+    name: 'НАСТАСЬЯ',
+    title: 'НАСТАСЬЯ — DOOM DOPE WITCH',
+    phase2Title: 'НАСТАСЬЯ — ABYSSAL DRONE',
+    face: FACES.nastasya,
+    accent: '#9eabbc',
+    cardBio: '«Секретная резидентка. Ведьма затонувших частот.»',
+    introQuote: '«Всё, что тонет, однажды возвращается.»',
+    victoryQuote: '«Тишина громче любого дроуна.»',
+    phase2Banner: 'ABYSSAL DRONE — ГЛУБИНА ПРОСЫПАЕТСЯ',
+    maxHp: 820,
+    moveSpeed: 3.2,
+    moveSpeedP2: 4.65,
+    scale: 1.0,
+    headSize: 1.72,
+    headOffsetY: 3.72,
+    body: { outfit: 'nastasya', torsoWidth: 49, torsoHeight: 88, limbLength: 53, limbWidth: 13,
+      primary: '#14151a', secondary: '#26282d', accent: '#a4b3c2', trim: '#666e75', skin: '#d3b8a7' },
+    attacks: [
+      { type: 'radialWave', name: 'DOOM DRONE', telegraph: 1.05, recovery: .72,
+        damage: 15, color: [.46,.62,.78], rings: 2, speed: 8.6, maxRadius: 13.2 },
+      { type: 'hazardZones', name: 'Чёрный прилив', telegraph: .85, recovery: .72,
+        damage: 12, color: [.37,.44,.62], shape: 'circle', count: 4, radius: 2.5, duration: 4.2, slowFactor: .68 },
+      { type: 'crescentWave', name: 'Ритуал ржавчины', telegraph: .74, recovery: .68,
+        damage: 14, color: [.72,.79,.91], waves: 3, spreadRad: .38, speed: 9.2, width: 3.1 },
+      { type: 'meleeCombo', name: 'Ведьмин транс', telegraph: .62, recovery: .64,
+        damage: 12, color: [.53,.62,.78], hits: 3, range: 3.9 },
+    ],
+    finale: [
+      { type: 'radialWave', name: 'ABYSSAL DRONE', telegraph: .84, recovery: .70,
+        damage: 18, color: [.69,.77,1], rings: 3, speed: 10.1, maxRadius: 14.4 },
+      { type: 'beam', name: 'Сигнал с глубины', telegraphTrack: .8, telegraphLock: .45, duration: 1.3,
+        recovery: .7, damage: 16, color: [.48,.65,1], sweepRad: .62, width: 2.0 },
+      { type: 'hazardZones', name: 'Чёрная вода', telegraph: .66, recovery: .64,
+        damage: 14, color: [.27,.38,.55], shape: 'circle', count: 5, radius: 2.6, duration: 5.2, slowFactor: .65 },
+    ],
+  }] satisfies BossDefinition[] : []),
 ];
 
 export const PLAYER_KNIGHT_STYLE: BodyStyleConfig = {

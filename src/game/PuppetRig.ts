@@ -128,6 +128,7 @@ export class PuppetRig {
   constructor(scene: Scene, options: PuppetRigOptions) {
     this.scene = scene;
     this.style = options.bodyStyle;
+    this.atlas.fullWalk = this.style.outfit === 'nastasya';
     this.animator = new SpriteAnimator(options.animProfile ?? SPRITE_PROFILES.bossDefault);
     this.bodyWidth = options.bodyWidth;
     this.bodyHeight = options.bodyHeight;
@@ -231,6 +232,7 @@ export class PuppetRig {
       this.bodyMat.diffuseTexture = this.bodyMat.emissiveTexture = this.bodyTex;
     }
     this.style = style;
+    this.atlas.fullWalk = style.outfit === 'nastasya';
     if (scale !== undefined) {
       this.bodyPlane.scaling.set(this.facingSign * scale, scale, 1);
       this.bodyPlane.position.y = this.bodyHeight * 0.5 * scale;
@@ -499,15 +501,16 @@ export class PuppetRig {
     this.animGroup.scaling.set(sx * out.scaleX * 1.18, sy * out.scaleY * 1.18, 1);
     this.animGroup.rotation.z = down ? 0 : (out.rotationZ + this.manualTilt) * boost;
     const depth = this.atlas.depthWalk && !this.flyingHeadMode;
+    const walking = this.atlas.walkSheet && !this.flyingHeadMode;
     // The front/back sheets are not mirrored, including asymmetric clothing.
     const sign = depth ? 1 : this.facingSign;
     this.bodyPlane.scaling.x = sign * this.bodyPlane.scaling.y;
-    if (depth && !this.walkTex) {
+    if (walking && !this.walkTex) {
       this.walkTex = loadSheet(this.scene, costumes[this.style.outfit] + '_walk');
     }
-    const visibleBody = this.flyingHeadMode ? this.silhouette() : depth && this.walkTex ? this.walkTex : this.bodyTex;
+    const visibleBody = this.flyingHeadMode ? this.silhouette() : walking && this.walkTex ? this.walkTex : this.bodyTex;
     if (!this.flyingHeadMode) {
-      selectCell(visibleBody, depth ? frame - 16 : frame, 4, depth ? 2 : 4);
+      selectCell(visibleBody, walking ? frame - 16 : frame, 4, walking && !this.atlas.fullWalk ? 2 : 4);
       if (this.bodyMat.diffuseTexture !== visibleBody) {
         this.bodyMat.diffuseTexture = this.bodyMat.emissiveTexture = visibleBody;
       }
@@ -516,13 +519,14 @@ export class PuppetRig {
 
     // Lazy-load shared rear_heads sheet only when a boss first turns away from camera
     if (!this.flyingHeadMode && !this.isHero && !this.rearTex && (frame === 3 || this.atlas.rearWalk || frame === 9)) {
-      this.rearTex = loadSheet(this.scene, this.style.outfit === 'esya' ? 'esya_rear' : 'rear_heads');
+      this.rearTex = loadSheet(this.scene, this.style.outfit === 'esya' || this.style.outfit === 'nastasya' ? this.style.outfit + '_rear' : 'rear_heads');
     }
     const rear = !this.flyingHeadMode && this.rearTex &&
       this.atlas.selectRear(this.rearTex, this.style.outfit, this.facingSign) ? this.rearTex : null;
     const visibleHead = rear ?? this.headTex;
     const matriarch = this.style.outfit === 'matriarch';
     const esya = this.style.outfit === 'esya';
+    const nastasya = this.style.outfit === 'nastasya';
     let esyaProfileMirror = false;
     if (esya && !rear) {
       const [col, row] = FACE_UV_MAP[this.currentExpression];
@@ -536,6 +540,16 @@ export class PuppetRig {
         } else if (frame === 1) {
           cell = sign > 0 ? 2 : 1;
         }
+      }
+      selectCell(this.headTex, cell, 4);
+    }
+    if (nastasya && !rear) {
+      const [col, row] = FACE_UV_MAP[this.currentExpression];
+      const expressionCells = [0, 3, 3, 10, 4, 1, 5, 6, 8, 11, 6, 7, 5, 13, 10, 14];
+      let cell = expressionCells[row * 4 + col];
+      if (this.currentExpression === 'neutral' || this.currentExpression === 'angry') {
+        if (frame === 2 || frame >= 28 || [4,5,6].includes(frame)) { cell = 15; esyaProfileMirror = sign > 0; }
+        else if (frame === 1 || (frame >=24 && frame <28)) { cell = 3; esyaProfileMirror = sign > 0; }
       }
       selectCell(this.headTex, cell, 4);
     }

@@ -1,4 +1,4 @@
-import type { BossDefinition } from './bosses';
+import { NASTASYA_ACCESS, type BossDefinition } from './bosses';
 
 export interface LevelConfig {
   id: string;
@@ -15,7 +15,7 @@ export interface LevelConfig {
   glow: string;
   grade: string;
   sides: number;
-  pattern: 'parquet' | 'concrete' | 'ice' | 'sand' | 'marble' | 'stone' | 'club';
+  pattern: 'parquet' | 'concrete' | 'ice' | 'sand' | 'marble' | 'stone' | 'club' | 'dock';
   pool: string[];
   anchors: [string, number, number, number, number?][];
   particles?: 'snow' | 'dust';
@@ -72,6 +72,11 @@ export const LEVELS: LevelConfig[] = [
     glow:'#f65dcf', grade:'#ffe7ff', sides:16, pattern:'club',
     pool:[], anchors:[],
   },
+  ...(NASTASYA_ACCESS ? [{
+    id:'doom_dock', numeral:'☾', name:'ABYSSAL DOCK · МЁРТВАЯ ГАВАНЬ', defaultBossId:'nastasya', hpMult:1.0,
+    floor:'#b9bdc7', wall:'#424a56', fog:'#3b4653', density:.014, sky:'#a2b3c9', sun:'#c5d0e0',
+    glow:'#8bacc6', grade:'#dce4ef', sides:16, pattern:'dock', pool:[], anchors:[],
+  }] satisfies LevelConfig[] : []),
 ];
 
 export function seeded(seed: number) {

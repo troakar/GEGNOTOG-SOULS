@@ -61,7 +61,7 @@ export class AssetOrchestrator {
     this.enqueue(`body:${costume}`, () => { loadSheet(scene, costume); }, true);
     this.enqueue(`walk:${costume}`, () => { loadSheet(scene, `${costume}_walk`); }, true);
     this.enqueue(`face:${def.face}`, () => { loadFaceTex(scene, def.face, Boolean(def.staticFace)); }, true);
-    if (def.id === 'esya') this.enqueue('sheet:esya_rear', () => { loadSheet(scene, 'esya_rear'); }, true);
+    if (def.id === 'esya' || def.id === 'nastasya') this.enqueue('sheet:' + def.id + '_rear', () => { loadSheet(scene, def.id + '_rear'); }, true);
     if (def.hasDante) {
       this.enqueue('img:dante', () => { const i = new Image(); i.src = CREATURES.dante; }, false);
       this.enqueue('img:dante_rag', () => { const i = new Image(); i.src = CREATURES.danteRagnarok; }, false);

@@ -492,7 +492,7 @@ export class Boss {
     this.sprite.setVisible(true);
     this.sprite.setPosition(this.pos.x, this.pos.z);
     this.sprite.setPose('idle');
-    this.sprite.setExpression(this.def.id === 'esya' ? 'neutral' : 'angry');
+    this.sprite.setExpression((this.def.id === 'esya' || this.def.id === 'nastasya') ? 'neutral' : 'angry');
 
     this.state = 'chase';
     this.stateTimer = 0;
@@ -1448,7 +1448,7 @@ export class Boss {
       this.sprite.setPose(moveRatio > 0.1 ? 'walk' : 'idle');
       this.sprite.animator.setState(this.phase === 2 ? 'rage' : moveRatio > 0.1 ? 'move' : 'idle');
       if (this.winceTimer <= 0) {
-        this.sprite.setExpression(this.phase === 2 ? 'laugh' : this.def.id === 'esya' ? 'neutral' : 'angry');
+        this.sprite.setExpression(this.phase === 2 ? 'laugh' : (this.def.id === 'esya' || this.def.id === 'nastasya') ? 'neutral' : 'angry');
       }
       this.attackCooldown -= dt;
       if (this.attackCooldown <= 0) {
@@ -1618,11 +1618,12 @@ export class Boss {
         if (this.comboHitsDone < atk.hits && this.comboTickTimer <= 0) {
           this.comboHitsDone += 1;
           this.comboTickTimer = 0.28;
-          if (this.def.id === 'anekim' || this.def.id === 'esya') {
+          if (this.def.id === 'anekim' || this.def.id === 'esya' || this.def.id === 'nastasya') {
             if (this.def.id === 'esya') this.showProp(this.esyaTexture(ESYA_BAGS[(this.comboHitsDone - 1) % 3]), 0.28);
             this.sprite.atlas.strike(this.comboHitsDone - 1);
             this.sprite.animator.triggerAttack(dirToPX, 0.24);
-            this.spawnMirrorStrike(dirToPX, dirToPZ, atk.range, this.comboHitsDone);
+            if (this.def.id === 'nastasya') this.effects.spawnSlash(this.pos, dirToPX, dirToPZ, atk.range, new Color3(...atk.color));
+            else this.spawnMirrorStrike(dirToPX, dirToPZ, atk.range, this.comboHitsDone);
           } else {
             this.effects.spawnSlash(this.pos, dirToPX, dirToPZ, atk.range, new Color3(atk.color[0], atk.color[1], atk.color[2]));
           }
