@@ -25,6 +25,7 @@ export interface UICallbacks {
   onPlayerNameChange: (name: string) => void;
   onToggleUnlockAll: () => void;
   onToggleSecrets: () => void;
+  onReplayGreeting: () => void;
 }
 
 /**
@@ -68,6 +69,11 @@ export class UI {
   private unlockBtnEl!: HTMLButtonElement;
   private secretUnlockBtnEl!: HTMLButtonElement;
   private secretEls: HTMLElement[] = [];
+  private greetingOverlay!: HTMLElement;
+  private greetingTitleEl!: HTMLElement;
+  private greetingStatusEl!: HTMLElement;
+  private greetingProgFillEl!: HTMLElement;
+  private greetingReplayBtnEl!: HTMLButtonElement;
   private cardBioEl!: HTMLElement;
   private lastUnlockedLimit = 1;
   private sealImg: HTMLImageElement;
@@ -318,12 +324,45 @@ export class UI {
           </div>
         </div>
       </div>
+
+      <div class="overlay greeting-overlay">
+        <div class="greeting-top">
+          <div class="greeting-eyebrow">✦ ЛИЧНОЕ НОВОГОДНЕЕ ПОЗДРАВЛЕНИЕ ОТ TROAKAR ✦</div>
+          <div class="greeting-title">С НОВЫМ ГОДОМ!</div>
+        </div>
+        <div class="greeting-dock">
+          <div class="greeting-status">🔊 TROAKAR ГОВОРИТ...</div>
+          <div class="greeting-progress"><div class="greeting-progress-fill"></div></div>
+          <div class="greeting-actions">
+            <button type="button" class="ds-btn ds-btn-primary" data-role="greeting-replay-btn">↻ ПОСЛУШАТЬ ЕЩЁ РАЗ</button>
+            <button type="button" class="ds-btn" data-role="greeting-restart-btn">ЕЩЁ РАЗ</button>
+            <button type="button" class="ds-btn ds-btn-ghost" data-role="greeting-menu-btn">МЕНЮ</button>
+          </div>
+        </div>
+      </div>
     `;
 
     this.settingsBtn = this.overlayRoot.querySelector('.settings-btn:not(.shuffle-btn)')!;
-    const shuffle=this.overlayRoot.querySelector<HTMLButtonElement>('.shuffle-btn')!;
-    shuffle.onpointerdown=e=>e.stopPropagation();
-    shuffle.onclick=e=>{e.stopPropagation();this.callbacks.onShuffle();shuffle.animate([{opacity:.35},{opacity:1}],300);};
+    const shuffle = this.overlayRoot.querySelector<HTMLButtonElement>('.shuffle-btn')!;
+    let lastShuffleAt = 0;
+    const triggerShuffle = () => {
+      const now = performance.now();
+      if (now - lastShuffleAt < 350) return;
+      lastShuffleAt = now;
+      this.callbacks.onShuffle();
+      shuffle.animate?.([{ opacity: 0.35, transform: 'scale(0.92)' }, { opacity: 1, transform: 'scale(1)' }], 240);
+    };
+    shuffle.addEventListener('pointerdown', (e) => e.stopPropagation());
+    shuffle.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    shuffle.addEventListener('touchend', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      triggerShuffle();
+    }, { passive: false });
+    shuffle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      triggerShuffle();
+    });
     this.intro=this.overlayRoot.querySelector('.fight-intro')!;
     this.introPortraitEl = this.overlayRoot.querySelector('.intro-portrait')!;
     this.introCompanionEl = this.overlayRoot.querySelector('.intro-companion')!;
@@ -484,6 +523,25 @@ export class UI {
     });
 
     this.menuBtnEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onUiClick();
+      this.callbacks.onMenu();
+    });
+
+    this.greetingOverlay = this.overlayRoot.querySelector('.greeting-overlay')!;
+    this.greetingTitleEl = this.overlayRoot.querySelector('.greeting-title')!;
+    this.greetingStatusEl = this.overlayRoot.querySelector('.greeting-status')!;
+    this.greetingProgFillEl = this.overlayRoot.querySelector('.greeting-progress-fill')!;
+    this.greetingReplayBtnEl = this.overlayRoot.querySelector('[data-role="greeting-replay-btn"]')!;
+    this.greetingReplayBtnEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onReplayGreeting();
+    });
+    this.overlayRoot.querySelector('[data-role="greeting-restart-btn"]')!.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onRestart();
+    });
+    this.overlayRoot.querySelector('[data-role="greeting-menu-btn"]')!.addEventListener('click', (e) => {
       e.stopPropagation();
       this.callbacks.onUiClick();
       this.callbacks.onMenu();
@@ -685,9 +743,23 @@ export class UI {
 
     const inTitle = snap.phase === 'title';
     const inEnd = snap.phase === 'victory' || snap.phase === 'defeat';
-    this.hudRoot.classList.toggle('visible', !inTitle && snap.phase !== 'intro' && snap.phase !== 'finalPreamble');
+    const inGreeting = snap.phase === 'secretGreeting';
+    this.hudRoot.classList.toggle('visible', !inTitle && snap.phase !== 'intro' && snap.phase !== 'finalPreamble' && !inGreeting);
     this.titleOverlay.classList.toggle('visible', inTitle);
     this.endOverlay.classList.toggle('visible', inEnd);
+    this.greetingOverlay.classList.toggle('visible', inGreeting);
+    if (inGreeting) {
+      const targetName = selectedBossObj?.name ?? '';
+      this.greetingTitleEl.textContent = targetName ? `С НОВЫМ ГОДОМ, ${targetName}!` : 'С НОВЫМ 2027 ГОДОМ!';
+      this.greetingStatusEl.textContent = snap.greetingBlocked
+        ? '▶ НАЖМИ ЧТОБЫ ВКЛЮЧИТЬ ГОЛОС'
+        : snap.greetingPlaying
+          ? '🔊 TROAKAR ГОВОРИТ...'
+          : '✦ С НОВЫМ 2027 ГОДОМ!';
+      this.greetingStatusEl.classList.toggle('speaking', snap.greetingPlaying);
+      this.greetingProgFillEl.style.width = `${Math.round(snap.greetingProgress * 100)}%`;
+      this.greetingReplayBtnEl.textContent = snap.greetingBlocked ? '▶ ВКЛЮЧИТЬ ГОЛОС' : '↻ ПОСЛУШАТЬ ЕЩЁ РАЗ';
+    }
 
     if (snap.phase === 'victory') {
       const stagePos = PROGRESSION_ORDER.indexOf(snap.selectedBossId);

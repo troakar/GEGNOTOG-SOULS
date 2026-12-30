@@ -55,6 +55,12 @@ export class AudioManager {
   private musicPriorityQueue: string[] = [];
   private lastMusicUrl: string | null = null;
 
+  // Dedicated element for post-victory personal New Year voice greetings from Troakar
+  private greetingEl: HTMLAudioElement | null = null;
+  private greetingUrl: string | null = null;
+  private greetingPlaying = false;
+  private greetingBlocked = false;
+
   constructor() {
     this.sfxVolume = readStoredNumber(STORAGE_SFX_KEY, AUDIO_CONFIG.defaultSfxVolume);
     this.musicVolume = readStoredNumber(STORAGE_MUSIC_KEY, AUDIO_CONFIG.defaultMusicVolume);
@@ -126,6 +132,7 @@ export class AudioManager {
     if (this.sfxGain) this.sfxGain.gain.value = this.sfxVolume;
     if (this.musicGain && this.ctx) this.musicGain.gain.setTargetAtTime(this.musicVolume, this.ctx.currentTime,.015);
     if (this.musicEl) this.musicEl.volume = m * this.musicVolume;
+    if (this.greetingEl) this.greetingEl.volume = m * Math.max(0.92, this.sfxVolume);
     if (this.voiceGain) this.voiceGain.gain.value = Math.min(1, this.sfxVolume * 1.1);
   }
 
@@ -354,6 +361,7 @@ export class AudioManager {
     const absTarget = new URL(url, window.location.href).href;
     if (this.musicEl.src !== absTarget) {
       this.musicEl.src = url;
+      this.musicEl.load();
       this.musicEl.currentTime = 0;
     }
     this.applyGains();
@@ -405,6 +413,90 @@ export class AudioManager {
       this.musicEl.pause();
       this.musicEl.currentTime = 0;
     }
+  }
+
+  private ensureGreetingElement(): HTMLAudioElement {
+    if (!this.greetingEl) {
+      const el = new Audio();
+      el.loop = false;
+      el.preload = 'auto';
+      el.addEventListener('play', () => {
+        this.greetingPlaying = true;
+        this.greetingBlocked = false;
+      });
+      el.addEventListener('pause', () => {
+        this.greetingPlaying = false;
+      });
+      el.addEventListener('ended', () => {
+        this.greetingPlaying = false;
+      });
+      this.greetingEl = el;
+    }
+    return this.greetingEl;
+  }
+
+  playGreeting(url: string): void {
+    this.musicEl?.pause();
+    this.greetingUrl = url;
+    this.greetingPlaying = false;
+    this.greetingBlocked = false;
+    const el = this.ensureGreetingElement();
+    const absTarget = new URL(url, window.location.href).href;
+    if (el.src !== absTarget) {
+      el.src = url;
+    }
+    el.currentTime = 0;
+    el.volume = this.muted ? 0 : Math.max(0.92, this.sfxVolume);
+    void el.play()
+      .then(() => {
+        this.greetingPlaying = true;
+        this.greetingBlocked = false;
+      })
+      .catch(() => {
+        this.greetingPlaying = false;
+        this.greetingBlocked = true;
+      });
+  }
+
+  replayGreeting(): void {
+    if (!this.greetingUrl) return;
+    const el = this.ensureGreetingElement();
+    el.currentTime = 0;
+    el.volume = this.muted ? 0 : Math.max(0.92, this.sfxVolume);
+    this.greetingBlocked = false;
+    void el.play()
+      .then(() => {
+        this.greetingPlaying = true;
+        this.greetingBlocked = false;
+      })
+      .catch(() => {
+        this.greetingPlaying = false;
+        this.greetingBlocked = true;
+      });
+  }
+
+  stopGreeting(): void {
+    this.greetingPlaying = false;
+    this.greetingBlocked = false;
+    if (this.greetingEl) {
+      this.greetingEl.pause();
+      this.greetingEl.currentTime = 0;
+    }
+  }
+
+  isGreetingPlaying(): boolean {
+    return this.greetingPlaying;
+  }
+
+  isGreetingBlocked(): boolean {
+    return this.greetingBlocked;
+  }
+
+  getGreetingProgress(): number {
+    if (!this.greetingEl || !Number.isFinite(this.greetingEl.duration) || this.greetingEl.duration <= 0) {
+      return 0;
+    }
+    return Math.max(0, Math.min(1, this.greetingEl.currentTime / this.greetingEl.duration));
   }
 
   /**

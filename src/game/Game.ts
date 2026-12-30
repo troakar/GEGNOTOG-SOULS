@@ -1,9 +1,10 @@
 import { Color3, Engine, Scene } from '@babylonjs/core';
+import { AUDIO_CONFIG } from '../config/audio';
 import { BOSS_ROSTER, type BossDefinition } from '../config/bosses';
 import { BOSS_CONFIG, MACHINE_GUN_CONFIG, PLAYER_CONFIG } from '../config/entities';
 import { initialQuality } from '../config/retro';
 import { LEVELS, seeded } from '../config/levels';
-import { SECRET_BOSS, SECRET_LEVEL, SECRETS_MENU_UNLOCKED } from '../config/secretGelyaRoute';
+import { SECRET_BOSS, SECRET_GREETING_PREVIEW, SECRET_LEVEL, SECRETS_MENU_UNLOCKED } from '../config/secretGelyaRoute';
 import { Arena } from './Arena';
 import { AssetOrchestrator } from './AssetOrchestrator';
 import { AudioManager } from './AudioManager';
@@ -19,6 +20,7 @@ import {
 } from './MuseumPass';
 import { Player } from './Player';
 import { PS1Renderer } from './PS1Renderer';
+import { SecretGreetingStage } from './SecretGreetingStage';
 import { UI } from './UI';
 import type { GamePhase } from './types';
 
@@ -61,8 +63,11 @@ export class Game {
   private glamourTimer = 0;
   private unlockedCount = 1;
   private allUnlockedOverride = false;
-  private secretsUnlocked = SECRETS_MENU_UNLOCKED;
+  private secretsUnlocked = SECRETS_MENU_UNLOCKED || Boolean(SECRET_GREETING_PREVIEW);
   private manualLevelChosen = false;
+  private greetingStage: SecretGreetingStage | null = null;
+  private greetingTime = 0;
+  private greetingExprTimer = 0;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -138,6 +143,7 @@ export class Game {
       },
       onMenu: () => {
         this.audio.unlock();
+        this.exitSecretGreeting();
         this.phase = 'title';
         this.input.setPlaying(false);
         this.applyLevelAndBoss();
@@ -180,7 +186,13 @@ export class Game {
         this.audio.unlock();
         this.audio.setMusicVolume(v);
       },
-      onShuffle: () => {this.audio.unlock();this.audio.playNextShuffled();},
+      onShuffle: () => {
+        this.audio.unlock();
+        if (this.phase === 'secretGreeting') {
+          this.audio.stopGreeting();
+        }
+        this.audio.playNextShuffled();
+      },
       onQuality: q=>this.setQuality(q,true),
       onRetroChange: (patch) => {
         this.ps1.setSettings(patch);
@@ -222,9 +234,19 @@ export class Game {
           this.applyLevelAndBoss();
         }
       },
+      onReplayGreeting: () => {
+        this.audio.unlock();
+        this.audio.replayGreeting();
+      },
     });
 
-    if (SECRET_BOSS) {
+    if (SECRET_GREETING_PREVIEW) {
+      const invited = BOSS_ROSTER.find((b) => b.id === SECRET_GREETING_PREVIEW);
+      if (invited) {
+        this.selectedBoss = invited;
+      }
+      this.enterSecretGreeting(SECRET_GREETING_PREVIEW);
+    } else if (SECRET_BOSS) {
       const invited = BOSS_ROSTER.find((b) => b.id === SECRET_BOSS);
       if (invited) {
         this.selectedBoss = invited;
@@ -295,7 +317,50 @@ export class Game {
     this.boss.configureForLevel(LEVELS[this.levelIndex], this.selectedBoss);
   }
 
+  private enterSecretGreeting(bossId: BossDefinition['id']): void {
+    this.exitSecretGreeting();
+    const desertIdx = Math.max(0, LEVELS.findIndex((l) => l.id === 'dead_matter_desert'));
+    this.arenaIndex = desertIdx;
+    this.loadScenery();
+    this.arena.setGreetingMode(true);
+    this.player.sprite.setVisible(false);
+
+    const troakar = BOSS_ROSTER.find((b) => b.id === 'troakar') ?? BOSS_ROSTER[0];
+    this.boss.configureForLevel(LEVELS[desertIdx], troakar);
+    this.boss.pos.set(0, 0, 1.5);
+    this.boss.sprite.setPosition(0, 1.5, 0);
+    this.boss.sprite.setFacing(0, -1);
+    this.boss.sprite.setPose('idle');
+    this.boss.sprite.setAlpha(1);
+    this.boss.sprite.setVisible(true);
+    this.boss.sprite.setExpression('laugh');
+
+    this.greetingStage = new SecretGreetingStage(this.scene);
+    this.greetingTime = 0;
+    this.greetingExprTimer = 0;
+    this.phase = 'secretGreeting';
+    this.input.setPlaying(false);
+
+    const url = AUDIO_CONFIG.secretGreetings[bossId];
+    if (url) {
+      this.audio.playGreeting(url);
+    }
+  }
+
+  private exitSecretGreeting(): void {
+    if (this.greetingStage) {
+      this.greetingStage.dispose();
+      this.greetingStage = null;
+    }
+    this.audio.stopGreeting();
+    this.arena.setGreetingMode(false);
+    this.boss.sprite.setGreetingHeadTalk(false, 0);
+    this.boss.sprite.setManualTilt(0);
+    this.player.sprite.setVisible(true);
+  }
+
   private startFight(): void {
+    this.exitSecretGreeting();
     this.seed = (this.seed + 1) >>> 0;
     if (!this.manualLevelChosen) {
       this.levelIndex = this.homeArenaForBoss(this.selectedBoss.id);
@@ -465,12 +530,33 @@ export class Game {
         if (this.selectedBoss.id === 'gognitog') {
           this.phase = 'finalPreamble';
           this.finalPreambleEnd = performance.now() + 1700;
+        } else if (this.selectedBoss.secret && AUDIO_CONFIG.secretGreetings[this.selectedBoss.id]) {
+          this.enterSecretGreeting(this.selectedBoss.id);
         } else {
           this.phase = 'victory';
           this.audio.play('victory');
           this.arena.addShake(0.32);
         }
       }
+    } else if (this.phase === 'secretGreeting') {
+      this.greetingTime += dt;
+      this.greetingExprTimer += dt;
+      const talking = this.audio.isGreetingPlaying();
+      const t = this.greetingTime;
+      this.boss.sprite.setManualTilt(0);
+      this.boss.sprite.setGreetingHeadTalk(talking, t);
+      if (talking) {
+        if (this.greetingExprTimer >= 2.0) {
+          this.greetingExprTimer = 0;
+          const exprs = ['laugh', 'smirk', 'victory', 'roar', 'neutral', 'smug'] as const;
+          this.boss.sprite.setExpression(exprs[Math.floor(t / 2.0) % exprs.length]);
+        }
+      } else {
+        this.boss.sprite.setExpression('victory');
+      }
+      this.boss.sprite.updateAnimation(dt, 0, 0, false);
+      this.greetingStage?.update(dt, talking);
+      this.arena.update(dt, this.player.pos, this.boss.pos, false);
     } else if (this.phase === 'finalPreamble') {
       this.player.sprite.updateAnimation(dt, 0, 0);
       this.arena.update(dt, this.player.pos, this.boss.pos, false);
@@ -542,6 +628,9 @@ export class Game {
       unlockedCount: this.unlockedCount,
       allUnlockedOverride: this.allUnlockedOverride,
       secretsUnlocked: this.secretsUnlocked,
+      greetingPlaying: this.audio.isGreetingPlaying(),
+      greetingProgress: this.audio.getGreetingProgress(),
+      greetingBlocked: this.audio.isGreetingBlocked(),
     });
   }
 }

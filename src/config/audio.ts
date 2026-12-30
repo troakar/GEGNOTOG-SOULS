@@ -215,7 +215,7 @@ export const AUDIO_CONFIG = {
     assetPath('assets/audio/music/deathbyromy.mp3'),
   ],
 
-  // Signature boss themes (DeathByRomy plays specifically for ROMA; Esya plays track_6 -> battle; LI plays Nightcore exclusively!)
+  // Signature boss themes (DeathByRomy for ROMA; Esya track_6 -> battle; LI Nightcore only; Nastasya 2 Nightcore tracks only!)
   bossMusic: {
     roma: assetPath('assets/audio/music/deathbyromy.mp3'),
     esya: [
@@ -223,7 +223,19 @@ export const AUDIO_CONFIG = {
       assetPath('assets/audio/music/battle.mp3'),
     ],
     li: assetPath('assets/audio/music/li_nightcore.mp3'),
+    nastasya: [
+      assetPath('assets/audio/music/nastasya_nightcore_1.mp3'),
+      assetPath('assets/audio/music/nastasya_nightcore_2.mp3'),
+    ],
   } as Partial<Record<string, string | readonly string[]>>,
+
+  // Personal New Year voice greetings from Troakar after defeating secret bosses
+  secretGreetings: {
+    esya: assetPath('assets/audio/greetings/esya.mp3'),
+    nastasya: assetPath('assets/audio/greetings/nastasya.mp3'),
+    gelya: assetPath('assets/audio/greetings/gelya.mp3'),
+    li: assetPath('assets/audio/greetings/li.mp3'),
+  } as Partial<Record<string, string>>,
 
   // Future custom character voice lines
   voices: {} as Partial<Record<string, Partial<Record<VoiceCue, string[]>>>>,

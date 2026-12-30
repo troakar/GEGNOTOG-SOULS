@@ -25,6 +25,7 @@ import {
 import type { AudioManager } from './AudioManager';
 import { BillboardSprite } from './BillboardSprite';
 import { CreatureCompanion } from './CreatureCompanion';
+import { DockSurge, DOCK_SURGE_ATTACK_END } from './DockSurge';
 import { KineticYarnBall } from './KineticYarnBall';
 import { stepUvFrame, type Effects } from './Effects';
 import type { Player } from './Player';
@@ -186,6 +187,8 @@ export class Boss {
   private hoverHeight = 0;
   private time = 0;
   private phaseSwapped = false;
+  private dockSurge: DockSurge | null = null;
+  private dockSurgeCooldown = 6.5;
   private aimAngle = 0;
   private dashDirX = 0;
   private dashDirZ = 1;
@@ -439,6 +442,12 @@ export class Boss {
   }
 
   configureForLevel(level: LevelConfig, bossDef: BossDefinition): void {
+    if (bossDef.id === 'nastasya' && level.id === 'doom_dock') {
+      this.dockSurge ??= new DockSurge(this.scene, this.audio);
+    } else {
+      this.dockSurge?.dispose();
+      this.dockSurge = null;
+    }
     this.configure(bossDef, level.hpMult);
   }
 
@@ -535,6 +544,8 @@ export class Boss {
   }
 
   clearHazards(): void {
+    this.dockSurge?.clear();
+    this.dockSurgeCooldown = 6.5;
     this.gelyaSun?.clear();
     this.clearTelegraphs();
     for (const p of this.projectiles) {
@@ -742,6 +753,11 @@ export class Boss {
     this.attackBag = [];
     if (this.def.phase2Banner) {
       this.showBanner(this.def.phase2Banner, 3.2);
+    }
+    if (this.dockSurge) {
+      this.dockSurge.start();
+      this.dockSurgeCooldown = 6.5;
+      this.showBanner('МЁРТВЫЙ ПРИЛИВ', 3.2);
     }
     this.companion.enterPhase2(this.pos.x, this.pos.z);
     if (this.def.id === 'dasha') {
@@ -1413,6 +1429,15 @@ export class Boss {
     if (this.isDead()) {
       return;
     }
+    this.dockSurge?.update(dt, player, addShake);
+    if (this.phase === 2 && this.dockSurge && this.state !== 'phaseTransition' && !this.dockSurge.isActive()) {
+      this.dockSurgeCooldown -= dt;
+      if (this.dockSurgeCooldown <= 0) {
+        this.dockSurge.start();
+        this.showBanner('МЁРТВЫЙ ПРИЛИВ', 2.4);
+        this.dockSurgeCooldown = 6.5;
+      }
+    }
 
     // Jet propulsion flame particles beneath GOGNITOG's flying head in Phase 2!
     if (this.phase === 2 && this.def.jetHeadInP2 && this.state !== 'phaseTransition') {
@@ -1456,7 +1481,7 @@ export class Boss {
         this.sprite.triggerSquash(1.42, 1.42, 0.4);
         addShake(0.5);
       }
-      if (this.stateTimer >= BOSS_CONFIG.phaseTransitionDuration) {
+      if (this.stateTimer >= (this.dockSurge ? DOCK_SURGE_ATTACK_END : BOSS_CONFIG.phaseTransitionDuration)) {
         this.sprite.setManualTilt(0);
         if(!this.def.jetHeadInP2)this.sprite.setExtraHeight(0);
         this.state = 'chase';
@@ -1732,6 +1757,7 @@ export class Boss {
         if (res !== 'ignored') this.contactCooldown = BOSS_CONFIG.contactCooldown;
       }
     }
+    if (player.isDead()) this.dockSurge?.clear();
 
     if(this.def.id==='li'){
       this.sprite.setLiBlue(this.phase===2);
@@ -1982,6 +2008,7 @@ export class Boss {
 
   dispose(): void {
     this.clearHazards();
+    this.dockSurge?.dispose();
     this.yarnBall.dispose();
     this.gelyaSun?.dispose();
     this.liOrcs?.dispose();

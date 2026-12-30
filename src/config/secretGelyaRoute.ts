@@ -32,3 +32,15 @@ export const SECRET_LEVEL: 'juicy_nightclub' | 'doom_dock' | 'li_punk_club' | 'o
 
 export const SECRETS_MENU_UNLOCKED =
   Boolean(SECRET_BOSS) || requested('SECRET') || requested('SECRETS') || requested('ALL');
+
+const greetingRaw = (query.get('GREETING') ?? query.get('greeting') ?? '').trim().toUpperCase();
+export const SECRET_GREETING_PREVIEW: 'esya' | 'nastasya' | 'gelya' | 'li' | null =
+  greetingRaw === 'ESYA'
+    ? 'esya'
+    : greetingRaw === 'NASTASYA'
+      ? 'nastasya'
+      : greetingRaw === 'GELYA'
+        ? 'gelya'
+        : greetingRaw === 'LI'
+          ? 'li'
+          : null;

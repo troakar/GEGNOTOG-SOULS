@@ -34,6 +34,7 @@ export class Arena {
   private time = 0;
   private zoom = 1;
   private museum = false;
+  private greetingMode = false;
   private isMobileViewport = false;
 
   private readonly hemiLight: HemisphericLight;
@@ -139,7 +140,12 @@ export class Arena {
   loadLevel(level: LevelConfig, seed=1, quality=1): void {
     this.museum=level.id==='net_nala_dendur';
     const offset=ARENA_CONFIG.camera.offset;
-    this.camBaseOffset.set(offset.x, level.pattern==='dock'?13.4:offset.y, level.pattern==='dock'?-24.5:offset.z);
+    const isOnegaOrLi = level.id === 'onega_solar' || level.id === 'li_punk_club';
+    this.camBaseOffset.set(
+      offset.x,
+      isOnegaOrLi ? 11.4 : level.pattern === 'dock' ? 13.4 : level.pattern === 'club' ? 14.4 : offset.y,
+      isOnegaOrLi ? -25.0 : level.pattern === 'dock' ? -24.5 : level.pattern === 'club' ? -23.8 : offset.z,
+    );
     const color = Color3.FromHexString;
     this.scene.fogColor = color(level.fog);
     this.scene.clearColor = Color4.FromColor3(this.scene.fogColor);
@@ -172,10 +178,27 @@ export class Arena {
     this.zoomKick = Math.min(0.14, this.zoomKick + zoomBoost);
   }
 
+  setGreetingMode(enabled: boolean): void {
+    this.greetingMode = enabled;
+    if (enabled) {
+      this.lockOnRing.setEnabled(false);
+    }
+  }
+
   update(dt: number, playerPos: Vector3, bossPos: Vector3, lockVisible: boolean): void {
     this.time += dt;
 
     this.scenery?.update(dt);
+    if (this.greetingMode) {
+      this.lockOnRing.setEnabled(false);
+      this.camera.position.set(
+        Math.sin(this.time * 0.18) * 0.28,
+        2.75 + Math.sin(this.time * 0.25) * 0.04,
+        -6.3,
+      );
+      this.camera.setTarget(new Vector3(0, 2.35, 1.5));
+      return;
+    }
     this.lockOnRing.setEnabled(lockVisible);
     if (lockVisible) {
       this.lockOnRing.position.set(bossPos.x, 0.06, bossPos.z);

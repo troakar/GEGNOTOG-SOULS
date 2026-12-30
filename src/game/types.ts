@@ -2,7 +2,15 @@ import type { BossDefinition } from '../config/bosses';
 import type { RetroSettings } from '../config/retro';
 import type { MercyKind } from './MuseumPass';
 
-export type GamePhase = 'title' | 'intro' | 'playing' | 'bossDying' | 'finalPreamble' | 'victory' | 'defeat';
+export type GamePhase =
+  | 'title'
+  | 'intro'
+  | 'playing'
+  | 'bossDying'
+  | 'finalPreamble'
+  | 'secretGreeting'
+  | 'victory'
+  | 'defeat';
 export type PlayerWeapon = 'sword' | 'gun';
 
 export interface InputState {
@@ -63,4 +71,7 @@ export interface HudSnapshot {
   unlockedCount: number;
   allUnlockedOverride: boolean;
   secretsUnlocked: boolean;
+  greetingPlaying: boolean;
+  greetingProgress: number;
+  greetingBlocked: boolean;
 }

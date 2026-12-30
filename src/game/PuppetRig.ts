@@ -84,6 +84,8 @@ export class PuppetRig {
   private gelyaBody: Texture | null = null;
   private liRig = false;
   private liBlue = false;
+  private greetingTalkActive = false;
+  private greetingTalkTime = 0;
   private gelyaFrame: number | null = null;
   readonly atlas = new FighterAtlas();
 
@@ -265,6 +267,11 @@ export class PuppetRig {
   setLiBlue(blue: boolean): void { this.liBlue = blue; }
 
   setGelyaFrame(frame: number | null): void { this.gelyaFrame = frame; }
+
+  setGreetingHeadTalk(active: boolean, time: number): void {
+    this.greetingTalkActive = active;
+    this.greetingTalkTime = time;
+  }
 
   private get isHero(): boolean { return costumes[this.style.outfit] === 'uninvited'; }
 
@@ -611,6 +618,12 @@ export class PuppetRig {
     this.headPlane.scaling.set(((this.isHero || matriarch) && !rear ? sign : esyaProfileMirror ? -1 : 1) * scale * out.headScaleX * (1 + twitch * 0.35),
       scale * out.headScaleY * (1 - twitch * 0.35), 1);
     this.headPlane.rotation.z = angle;
+    if (this.greetingTalkActive && !this.flyingHeadMode && !this.gelyaBody) {
+      const gt = this.greetingTalkTime;
+      this.headPlane.position.x += Math.sin(gt * 17) * 0.045;
+      this.headPlane.position.y += Math.abs(Math.sin(gt * 11)) * 0.055;
+      this.headPlane.rotation.z += Math.sin(gt * 13) * 0.085;
+    }
 
     if(this.gelyaBody && this.liRig){
       const f = dying ? 14 : this.animator.takingHit ? 11 : this.gelyaFrame ??
