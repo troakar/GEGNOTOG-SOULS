@@ -146,6 +146,7 @@ export interface BossDefinition {
   hasDante?: boolean;
   hasNyusya?: boolean;
   hasMascot1c?: boolean;
+  hasMadp1g?: boolean;
   introQuote: string;
   cardBio: string;
   victoryQuote: string;
@@ -562,6 +563,8 @@ export const BOSS_ROSTER: BossDefinition[] = [
     title: 'ЕСЯ — СЕКРЕТНЫЙ АДЕПТ JUICY COUTURE',
     phase2Title: 'ЕСЯ — ЛЮКСОВО НАСРАНО',
     face: FACES.esya,
+    hasMadp1g: true,
+    summonBanner: 'MADP1G — ГЛАВНЫЙ ХЕДЛАЙНЕР КЛУБА!',
     accent: '#ef65b2',
     cardBio: '«Секретный резидент. Дресс-код: гламур. Дарквейв запрещён.»',
     introQuote: '«Ненавижу дарквейв!»',

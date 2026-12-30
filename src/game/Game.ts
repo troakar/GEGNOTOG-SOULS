@@ -244,11 +244,11 @@ export class Game {
       case 'troakar':
         return 3; // IV · Мёртвая материя
       case 'esya':
-        return LEVELS.length - 1;
+        return Math.max(0, LEVELS.findIndex(l => l.id === 'juicy_nightclub'));
       case 'gognitog': {
         // Random between all arenas for Gognitog (excluding last repeated)
-        const pool = LEVELS.map((_, i) => i).filter((i) => i !== this.lastArena);
-        return pool[Math.floor(seeded((this.seed + Date.now()) >>> 0)() * pool.length)] ?? LEVELS.length - 1;
+        const pool = LEVELS.map((_, i) => i).filter((i) => i !== this.lastArena && LEVELS[i].id !== 'juicy_nightclub');
+        return pool[Math.floor(seeded((this.seed + Date.now()) >>> 0)() * pool.length)] ?? LEVELS.findIndex(l => l.id === 'net_nala_dendur');
       }
     }
   }

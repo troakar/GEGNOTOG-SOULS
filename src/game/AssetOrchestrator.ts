@@ -67,6 +67,8 @@ export class AssetOrchestrator {
       this.enqueue('img:dante_rag', () => { const i = new Image(); i.src = CREATURES.danteRagnarok; }, false);
     } else if (def.hasNyusya) {
       this.enqueue('img:nyusya', () => { const i = new Image(); i.src = CREATURES.nyusya; }, false);
+    } else if (def.hasMadp1g) {
+      this.enqueue('img:madp1g', () => { const i = new Image(); i.src = CREATURES.madp1g; }, true);
     } else if (def.hasMascot1c) {
       this.enqueue('img:1c', () => { const i = new Image(); i.src = CREATURES.mascot1c; }, false);
     }

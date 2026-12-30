@@ -72,7 +72,7 @@ export const STAGE_INTROS: readonly StageIntroCard[] = [
       '«Весь личный состав резиденции выведен из строя. Таз оливье открыт. На личный приём выходит руководство.»',
     ],
   },
-  { bossId: 'esya', title: 'СЕКРЕТНЫЙ ЗАЛ — JUICY COUTURE', lines: ['«Дарквейв в зале запрещён. Проверьте содержимое сумочек.»'] },
+  { bossId: 'esya', title: 'СЕКРЕТНАЯ АРЕНА — JUICY NIGHTCLUB', lines: ['«Дарквейв в зале запрещён. Проверьте содержимое сумочек. Берегитесь MADP1G.»'] },
 ] as const;
 
 export const PROGRESSION_ORDER: readonly BossDefinition['id'][] = ['roma', 'dasha', 'anekim', 'troakar', 'gognitog'] as const;

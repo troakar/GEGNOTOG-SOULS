@@ -33,6 +33,7 @@ export const CREATURES = {
   danteRagnarok: assetPath('assets/creatures/dante_ragnarok.png'),
   nyusya: assetPath('assets/creatures/nyusya.png'),
   mascot1c: assetPath('assets/creatures/mascot_1c.png'),
+  madp1g: assetPath('assets/creatures/madp1g_idle.webp'),
 } as const;
 
 export const BODIES = {

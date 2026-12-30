@@ -571,7 +571,7 @@ export class UI {
           ? CREATURES.nyusya
           : boss.hasMascot1c
             ? CREATURES.mascot1c
-            : '';
+            : boss.hasMadp1g ? CREATURES.madp1g : '';
       this.introCompanionEl.hidden = !compSrc;
       if (compSrc && this.introCompanionEl.src !== new URL(compSrc, location.href).href) {
         this.introCompanionEl.src = compSrc;

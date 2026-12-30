@@ -15,7 +15,7 @@ export interface LevelConfig {
   glow: string;
   grade: string;
   sides: number;
-  pattern: 'parquet' | 'concrete' | 'ice' | 'sand' | 'marble' | 'stone';
+  pattern: 'parquet' | 'concrete' | 'ice' | 'sand' | 'marble' | 'stone' | 'club';
   pool: string[];
   anchors: [string, number, number, number, number?][];
   particles?: 'snow' | 'dust';
@@ -65,6 +65,12 @@ export const LEVELS: LevelConfig[] = [
     anchors:[['rope',-4,13.9,3],['rope',4,13.9,3],['fruit',5.9,13.2,1.8],['podium',-6,13.0,2],
       ['salad',-6,12.9,1.8,1.55],['lights',-8,14.2,4.8,3],['lights',8,14.2,4.8,3],['altar',8,12.5,2.6],
       ['props/olivier_monk',-9.2,10.8,3.2],['props/gognitog_bust',9.2,10.8,3.3],['props/tangerine_altar',-2.8,13.1,2.5]],
+  },
+  {
+    id:'juicy_nightclub', numeral:'★', name:'JUICY NIGHTCLUB', defaultBossId:'esya', hpMult:1.0,
+    floor:'#fff0ff', wall:'#36274e', fog:'#170d28', density:.011, sky:'#e4ceff', sun:'#ffd9fb',
+    glow:'#f65dcf', grade:'#ffe7ff', sides:16, pattern:'club',
+    pool:[], anchors:[],
   },
 ];
 

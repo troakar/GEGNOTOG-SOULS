@@ -23,7 +23,7 @@ function surface(scene: Scene, level: LevelConfig, wall: boolean) {
   const rand = seeded(level.sides + Number(wall));
   const tex = paint(scene,128,c=>{
     c.fillStyle = '#aaa'; c.fillRect(0,0,128,128);
-    const step = wall ? 32 : ({parquet:16, concrete:64, ice:64, sand:128, marble:32, stone:32})[level.pattern];
+    const step = wall ? 32 : ({parquet:16, concrete:64, ice:64, sand:128, marble:32, stone:32, club:32})[level.pattern];
     for(let y=0;y<128;y+=step) {
       const w = wall || step===16 ? 64 : step;
       for(let x=-(y/step%2)*w/2;x<128;x+=w) {
@@ -59,19 +59,35 @@ export class Scenery {
   private flicker?: StandardMaterial;
   private sun?: Mesh;
   private time=0;
+  private clubBeams: { beam: Mesh; pool: Mesh; x: number; phase: number; }[]=[];
+  private clubGlow: StandardMaterial[]=[];
+  private clubBall?: BillboardSprite;
 
   constructor(scene:Scene, level:LevelConfig, seed:number, quality:number, key:DirectionalLight,
     floor:StandardMaterial, wall:StandardMaterial, trim:StandardMaterial) {
     const rand=seeded(seed);
     const lit=quality>0, ultra=quality===2;
-    const museum=level.pattern==='stone', park=level.pattern==='ice', desert=level.pattern==='sand';
+    const museum=level.pattern==='stone', park=level.pattern==='ice', desert=level.pattern==='sand', club=level.pattern==='club';
     const glow=hex(level.glow);
     key.direction.set(desert?-.98:-.45,desert?-.34:-1,.38);
     key.intensity=(desert?1.24:.78)+rand()*.1;
-    floor.diffuseTexture=surface(scene,level,false);
-    wall.diffuseTexture=surface(scene,level,true);
-    floor.specularColor=Color3.White().scale(park?.36:museum?.18:.04);
-    floor.specularPower=park?16:40;
+    const clubTexture=(name:string, uScale=1, vScale=1)=>{
+      const tex=new Texture(assetPath('assets/club/'+name+'.webp'),scene);
+      tex.uScale=uScale;tex.vScale=vScale;
+      tex.wrapU=tex.wrapV=Texture.WRAP_ADDRESSMODE;
+      return tex;
+    };
+    floor.emissiveTexture=null;
+    floor.emissiveColor.set(0,0,0);
+    floor.diffuseTexture=club?clubTexture('dancefloor',5,5):surface(scene,level,false);
+    wall.diffuseTexture=club?clubTexture('velvet',2,1):surface(scene,level,true);
+    floor.specularColor=Color3.White().scale(club?.43:park?.36:museum?.18:.04);
+    floor.specularPower=club?64:park?16:40;
+    if(club) {
+      floor.emissiveTexture=floor.diffuseTexture;
+      floor.emissiveColor.set(.36,.26,.41);
+      key.intensity=.93;
+    }
 
     const material=(color:Color3,emission=false)=>{
       const m=new StandardMaterial('decor',scene);
@@ -113,8 +129,8 @@ export class Scenery {
       return [x, z];
     };
     const prop = (name: string, x: number, z: number, size: number, y = 0, tilt = 0, keepOutside = false): [number, number] => {
-      const baseName = name.replace(/^props\//, '');
-      const luminous = ['linux', 'lamp', 'lights', 'atm', 'cursed_tv', 'solar_eye'].includes(baseName);
+      const baseName = name.replace(/^(props|club)\//, '');
+      const luminous = name.startsWith('club/') || ['linux', 'lamp', 'lights', 'atm', 'cursed_tv', 'solar_eye'].includes(baseName);
       const flatWall = ['wallpaper', 'relief', 'banner', 'eye_banner', 'lights'].includes(baseName);
       const alignToWall = !keepOutside && WALL_ALIGNED.has(baseName);
       let px = x;
@@ -158,7 +174,7 @@ export class Scenery {
         lastDesk = { px, pz, size, yaw: wallYaw };
       }
 
-      const relPath = name.startsWith('props/') ? `assets/${name}.png` : `assets/arena/${name}.png`;
+      const relPath = name.startsWith('club/') ? `assets/${name}.webp` : name.startsWith('props/') ? `assets/${name}.png` : `assets/arena/${name}.png`;
       const sprite = new BillboardSprite(scene, {
         name: baseName,
         asset: { path: assetPath(relPath), width: size, height: size, yOffset: size / 2 },
@@ -166,7 +182,7 @@ export class Scenery {
         withShadow: lit && py === 0 && !flatWall,
         shadowRadius: size * 0.26,
         preserveAspect: true,
-        animProfile: profileForProp(name),
+        animProfile: name.startsWith('club/') ? undefined : profileForProp(name),
         emissiveTint: luminous ? Color3.White() : hex(level.sky).scale(0.75),
       });
       sprite.setPosition(px, pz, py);
@@ -211,7 +227,7 @@ export class Scenery {
       m.scaling.y=h;m.rotation.y=a;m.position.set(16*Math.sin(a),h/2-.14,16*Math.cos(a));
     }
     for (const args of level.anchors) prop(...args);
-    for (const side of [-1, 1]) {
+    if (!club) for (const side of [-1, 1]) {
       for (let i = 0; i < 5; i++) {
         const a = (museum ? 1.13 : 0.74) + i * (museum ? 0.23 : 0.305) + rand() * 0.08;
         const name = level.pool[(i + Math.floor(rand() * level.pool.length)) % level.pool.length];
@@ -226,7 +242,82 @@ export class Scenery {
       }
     }
     const neon=material(glow.scale(1.3),true);
-    if(park){
+    if(club){
+      // Keep every large prop outside the playable circle; the nightclub decoration is non-colliding.
+      // Photographic rear plate plus independent 3D stage/floor and cutout furniture.
+      const photo=material(Color3.White(),true);
+      photo.emissiveTexture=clubTexture('stage_backdrop');
+      photo.emissiveColor=Color3.Black();
+      photo.fogEnabled=false;
+      photo.backFaceCulling=false;
+      soft(0,8.4,23.5,43,17.4,photo);
+      const black=material(hex('#160f24'));
+      black.diffuseTexture=clubTexture('chrome_wall',2,1);
+      black.emissiveColor=hex('#30213d');
+      const marble=material(hex('#c1a6c8'));
+      marble.diffuseTexture=clubTexture('marble',3,2);
+      marble.specularColor=hex('#9d7ead');
+      const pink=material(hex('#ff4ba6'),true);
+      const blue=material(hex('#5079ff'),true);
+      this.clubGlow.push(pink, blue);
+      // Raised DJ booth and chrome-edged platforms behind arena boundary.
+      box(0,.35,18.3,18,.7,7,marble);
+      box(0,.13,15.4,14,.26,2,marble);
+      box(0,.50,15.2,17,.10,.14,pink);
+      box(0,.85,15.0,12,.10,.10,blue);
+      // High side-room walls and velvet VIP seating, with repeating vertical LED batons.
+      for(const side of [-1,1]){
+        box(side*17.9,4.0,9,.35,8.0,27,black);
+        box(side*17.6,.02,6.0,4,.12,28,marble);
+        box(side*17.6,2.1,8,.12,.12,23,pink);
+        for(let i=0;i<5;i++){
+          const z=16-i*4.4;
+          box(side*17.45,3.8,z,.15,6.4,.15,i%2?pink:blue);
+        }
+        prop('club/speaker_tower',side*7.2,17.1,5.6,.65,0,true);
+        prop('club/stage_spotlights',side*10.4,16.3,4.2,.2,0,true);
+        prop('club/led_pillar',side*13.4,12.3,6.2,0,0,true);
+        prop('club/vip_sofa',side*15.1,5.0,5.7,0,0,true);
+        prop('club/cocktail_table',side*14.5,3.0,2.3,0,0,true);
+        prop('club/velvet_rope',side*14.0,7.8,3.8,0,0,true);
+        prop('club/floor_monitor',side*4.9,15.3,2.0,.62,0,true);
+        prop('club/champagne_bucket',side*12.7,9.0,2.5,0,0,true);
+      }
+      prop('club/stage_arch',0,19.5,11.0,.7,0,true);
+      prop('club/dj_console',0,16.7,6.4,.7,0,true);
+      prop('club/light_truss',0,19.1,9.0,5.3,0,true);
+      prop('club/disco_ball',0,15.7,3.7,5.8,0,true);
+      this.clubBall=this.props[this.props.length-1];
+      prop('club/bar_counter',-13.4,11.0,5.4,0,0,true);
+      prop('club/neon_star',-13.0,13.4,3.4,3.2,0,true);
+      prop('club/pink_handbag',11.4,13.5,3.7,0,0,true);
+      prop('club/dance_pole',15.0,9.6,4.8,0,0,true);
+      // Pools of moving light and broad theatrical shafts. All effects are gently animated, no hard flashes.
+      if(lit){
+        for(let i=0;i<4;i++){
+          const x=[-9,-3,3,9][i];
+          const col=i%2?hex('#fb47c6'):hex('#506dff');
+          const beamMat=haze(col,true);
+          beamMat.alpha=.20;
+          const poolMat=haze(col);
+          poolMat.alpha=.33;
+          const beam=soft(x,4.8,12.8,5.8,11.3,beamMat);
+          const pool=soft(x,.035,9.7,7.8,5.8,poolMat,true);
+          this.clubBeams.push({beam,pool,x,phase:i*Math.PI*.57});
+        }
+      }
+      // Subtle 3D floor perimeter and stage sign with high readability.
+      const sign=material(Color3.White(),true);
+      sign.emissiveTexture=paint(scene,512,c=>{
+        c.fillStyle='#100914';c.fillRect(0,0,512,512);
+        c.strokeStyle='#ff65bc';c.lineWidth=7;c.strokeRect(12,24,488,464);
+        c.scale(1,3.6);c.fillStyle='#ffe1f5';c.font='bold 72px Georgia';c.textAlign='center';
+        c.fillText('JUICY',256,65,475);c.font='bold 40px system-ui';c.fillStyle='#bc9dff';c.fillText('NIGHTCLUB',256,113,470);
+      });
+      sign.emissiveColor=Color3.Black();
+      sign.fogEnabled=false;
+      soft(0,11.7,18.5,8,2.4,sign);
+    } else if(park){
       this.flicker=halo??undefined;
       for(const x of [-12,-6,6,12]){
         const z=Math.abs(x)===12?9:14;
@@ -420,6 +511,20 @@ export class Scenery {
     this.water?.setFloat('time',this.time);
     if(this.flicker)this.flicker.alpha=.54+Math.sin(this.time*2.7)*.055;
     if(this.sun)this.sun.scaling.y=1+.012*Math.sin(this.time*4);
+    for(const [i,l] of this.clubBeams.entries()){
+      const a=Math.sin(this.time*.63+l.phase)*.42;
+      l.beam.rotation.z=a;
+      l.beam.position.x=l.x+Math.sin(a)*2.5;
+      l.pool.position.x=l.x+Math.sin(a)*5.5;
+      l.pool.position.z=8.5+Math.cos(this.time*.48+l.phase)*3.1;
+      (l.beam.material as StandardMaterial).alpha=.16+.045*Math.sin(this.time*2.7+l.phase);
+      (l.pool.material as StandardMaterial).alpha=.28+.07*Math.sin(this.time*2.0+i);
+    }
+    for(const [i,m] of this.clubGlow.entries()){
+      const base=i===0?hex('#ff4ba6'):hex('#5079ff');
+      m.emissiveColor.copyFrom(base.scale(.84+.16*Math.sin(this.time*2.4+i)));
+    }
+    if(this.clubBall)this.clubBall.setManualTilt(Math.sin(this.time*.65)*.05);
     for(const sprite of this.props)sprite.updateAnimation(dt,0,0);
   }
 
