@@ -215,7 +215,7 @@ export const AUDIO_CONFIG = {
     assetPath('assets/audio/music/deathbyromy.mp3'),
   ],
 
-  // Signature boss themes (DeathByRomy for ROMA; Esya track_6 -> battle; LI Nightcore only; Nastasya 2 Nightcore tracks only!)
+  // Signature boss themes (DeathByRomy for ROMA; Esya track_6 -> battle; LI Nightcore only; Nastasya 2 Nightcore tracks only; Gelya gentle Nightcore first!)
   bossMusic: {
     roma: assetPath('assets/audio/music/deathbyromy.mp3'),
     esya: [
@@ -227,6 +227,7 @@ export const AUDIO_CONFIG = {
       assetPath('assets/audio/music/nastasya_nightcore_1.mp3'),
       assetPath('assets/audio/music/nastasya_nightcore_2.mp3'),
     ],
+    gelya: assetPath('assets/audio/music/gelya_nightcore.mp3'),
   } as Partial<Record<string, string | readonly string[]>>,
 
   // Personal New Year voice greetings from Troakar after defeating secret bosses
