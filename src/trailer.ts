@@ -22,10 +22,12 @@ import { Effects, stepUvFrame } from './game/Effects';
 import { PuppetRig } from './game/PuppetRig';
 import { Scenery } from './game/Scenery';
 import { SPRITE_PROFILES } from './game/SpriteAnimator';
+import { GelyaSun } from './game/GelyaSun';
+import { ESYA_BAGS, loadEsyaSprite } from './game/FinaleArt';
 
 const TW = 1080;
 const TH = 1920;
-const DURATION = 21.0;
+const LEGACY_DURATION = 21.0;
 
 class TrailerAudio {
   private ctx: AudioContext | null = null;
@@ -183,6 +185,34 @@ export function startTrailerMode(
   controlsRoot: HTMLElement,
   overlayRoot: HTMLElement,
 ): void {
+  // Legacy ?trailer=1 stays intact. The new routes share its 9:16 recorder.
+  const rawMode = (new URLSearchParams(location.search).get('trailer') ?? '').trim().toLowerCase();
+  const secretMontage = ['secrets', 'secret', 'guests'].includes(rawMode);
+  const selected = BOSS_ROSTER.find((b) => b.id === rawMode);
+  const heroOnly = ['hero', 'uninvited', 'nameless'].includes(rawMode);
+  const showcase = secretMontage || Boolean(selected) || heroOnly;
+  const shotLength = secretMontage ? 5 : 7.3;
+  const endLength = secretMontage ? 3 : 2.7;
+  const chosenAttacks: Record<string, string> = {
+    roma: 'ПРЫЖОК ФЕНРИРА', dasha: 'КЛУБКИ ПРЯЖИ', anekim: 'ЭСПРЕССО-ДЭШ · КОНТУРИНГ',
+    troakar: 'DIVINE 26', gognitog: 'ТРЕТИЙ ГЛАЗ', esya: 'НЕНАВИЖУ ДАРКВЕЙВ',
+    nastasya: 'DOOM DRONE · ЧЁРНЫЙ ПРИЛИВ', gelya: 'ЯРИЛО · TUMBLR ERA', li: 'TURBO DASH · BASS DROP',
+  };
+  const makeShot = (def: typeof BOSS_ROSTER[number]) => ({
+    id: def.id as string, name: def.name, accent: def.accent, quote: def.introQuote,
+    attack: chosenAttacks[def.id] ?? def.attacks[0]?.name ?? '',
+    idx: BOSS_ROSTER.indexOf(def) as number | null,
+    level: Math.max(0, LEVELS.findIndex((lvl) => lvl.defaultBossId === def.id)),
+  });
+  const guestShots = secretMontage
+    ? BOSS_ROSTER.filter((b) => b.secret).map(makeShot)
+    : selected ? [makeShot(selected)] : heroOnly ? [{
+      id: 'hero', name: 'НЕЗВАНЫЙ', accent: '#e8cc94', quote: '«ВАС В СПИСКЕ НЕТ.»',
+      attack: 'РУКОПАШКА · ПУЛЕМЁТ', idx: null, level: LEVELS.findIndex((l) => l.id === 'net_nala_dendur'),
+    }] : [];
+  const DURATION = showcase ? guestShots.length * shotLength + endLength : LEGACY_DURATION;
+  const clipName = showcase ? (secretMontage ? 'secret-guests' : guestShots[0].id) : 'v2-aaa';
+  const displayName = showcase ? (secretMontage ? 'СЕКРЕТНЫЕ ГОСТИ' : guestShots[0].name) : 'AAA+ v2';
   hudRoot.style.display = 'none';
   controlsRoot.style.display = 'none';
   overlayRoot.innerHTML = '';
@@ -210,14 +240,17 @@ export function startTrailerMode(
   const btnStyle =
     'padding:10px 20px;font-family:Georgia,serif;font-size:14px;letter-spacing:.12em;color:#f5e4be;background:#261810;border:1px solid #d5b470;cursor:pointer;';
   const recBtn = document.createElement('button');
-  recBtn.textContent = 'START & RECORD (AAA+ v2)';
+  recBtn.textContent = showcase ? 'ЗАПИСАТЬ И СКАЧАТЬ' : 'START & RECORD (AAA+ v2)';
   recBtn.style.cssText = btnStyle + 'background:#6e1414;border-color:#ff8f70;';
   const prevBtn = document.createElement('button');
-  prevBtn.textContent = 'PREVIEW';
+  prevBtn.textContent = showcase ? 'ПРОСМОТР' : 'PREVIEW';
   prevBtn.style.cssText = btnStyle;
   const statusEl = document.createElement('span');
   statusEl.style.cssText = 'color:#d5b470;font:12px monospace;';
-  statusEl.textContent = 'READY · AAA+ v2 · 1080×1920 · 21.0s';
+  statusEl.textContent = 'ГОТОВО · ' + displayName + ' · 1080×1920 · ' + DURATION.toFixed(1) + 's';
+  const canRecord = typeof MediaRecorder !== 'undefined' && typeof compCanvas.captureStream === 'function';
+  recBtn.disabled = !canRecord;
+  if (!canRecord && showcase) recBtn.textContent = 'ЗАПИСЬ НЕДОСТУПНА';
 
   bar.append(recBtn, prevBtn, statusEl);
   wrap.append(compCanvas, bar);
@@ -398,6 +431,21 @@ export function startTrailerMode(
     tracers.push(tr);
   }
 
+  const guestExtras = new Map<string, { mesh: Mesh; texture: Texture }>();
+  let guestSun: GelyaSun | null = null;
+  const guestSprite = (id: string, tex: () => Texture, size: number, x: number, y: number, z: number, frame?: number) => {
+    let extra = guestExtras.get(id);
+    if (!extra) {
+      const texture = tex();
+      extra = { mesh: makeBillboard('guest_' + id, texture, size, size), texture };
+      guestExtras.set(id, extra);
+    }
+    if (frame !== undefined) stepUvFrame(extra.texture, frame, 4, 4);
+    extra.mesh.setEnabled(true);
+    extra.mesh.position.set(x, y, z);
+    return extra.mesh;
+  };
+  const guestTexture = (path: string) => new Texture(assetPath(path), scene);
   let currentScenery: Scenery | null = null;
   let activeStageKey = '';
   const hideExtras = () => {
@@ -414,6 +462,8 @@ export function startTrailerMode(
     crescPlane.setEnabled(false);
     for (const o of orbs26) o.setEnabled(false);
     for (const tr of tracers) tr.setEnabled(false);
+    for (const extra of guestExtras.values()) extra.mesh.setEnabled(false);
+    guestSun?.clear();
   };
 
   const loadStage = (keyName: string, levelIdx: number, bossIdx: number | null, flyingGog = false) => {
@@ -445,6 +495,8 @@ export function startTrailerMode(
     bossRig.setVisible(true);
     bossRig.setFaceSheet(def.face, Boolean(def.staticFace));
     bossRig.setBodyStyle(def.body, def.scale, def.headSize, def.headOffsetY);
+    bossRig.setGelyaRig(def.id === 'li' ? assetPath('assets/secret/li/body.webp') : def.id === 'gelya' ? assetPath('assets/secret/gel/rig.webp') : null, def.id === 'li');
+    bossRig.setGreetingHeadTalk(false, 0);
     bossRig.setAnimProfile(def.id === 'gognitog' ? SPRITE_PROFILES.gognitog : SPRITE_PROFILES.bossDefault);
     bossRig.setFlyingHeadMode(flyingGog, flyingGog ? BODIES.bossHalo : undefined, flyingGog);
     bossRig.setPosition(0, 1.5, 0);
@@ -452,13 +504,20 @@ export function startTrailerMode(
     bossRig.animator.setState('rage');
   };
 
-  loadStage('cold_open', 5, null);
+  if (showcase) {
+    const shot = guestShots[0];
+    loadStage('guest_' + shot.id, shot.level, shot.idx);
+  } else loadStage('cold_open', 5, null);
 
   let playing = false;
   let recording = false;
   let manualStepping = false;
   let t = 0;
   let lastFrameMs = 0;
+  let playStartMs = 0;
+  let starting = false;
+  let renderedIdle = false;
+  let guestHeroGunner = false;
   let flashAlpha = 0;
   let flashColor = '#ffffff';
   let shakeMag = 0;
@@ -487,8 +546,20 @@ export function startTrailerMode(
   };
 
   const startPlayback = async (doRecord: boolean) => {
+    if (playing || starting || (doRecord && !canRecord)) return;
+    starting = true;
+    recBtn.disabled = true;
+    prevBtn.disabled = true;
     manualStepping = false;
-    const audioStream = await audio.unlock();
+    let audioStream: MediaStream | null = null;
+    try { audioStream = await audio.unlock(); } catch { /* Preview remains usable without audio. */ }
+    if (showcase) {
+      const shot = guestShots[0];
+      // Reset even a repeated single-resident preview, e.g. after Gognitog's flying head.
+      activeStageKey = '';
+      loadStage('guest_' + shot.id, shot.level, shot.idx);
+      await Promise.race([scene.whenReadyAsync(), new Promise<void>((resolve) => window.setTimeout(resolve, 3000))]);
+    }
     audio.startMusic();
     firedEvents.clear();
     lastMontageIdx = -1;
@@ -496,15 +567,20 @@ export function startTrailerMode(
     playing = true;
     recording = doRecord;
     lastFrameMs = performance.now();
+    playStartMs = lastFrameMs;
+    renderedIdle = false;
     recordedChunks = [];
-    statusEl.textContent = doRecord ? 'RECORDING... 0.0 / 21.0s' : 'PREVIEW... 0.0 / 21.0s';
+    statusEl.textContent = (doRecord ? 'RECORDING' : 'PREVIEW') + '... 0.0 / ' + DURATION.toFixed(1) + 's';
 
-    if (doRecord && typeof MediaRecorder !== 'undefined') {
+    if (doRecord && canRecord) {
+      try {
       const stream = compCanvas.captureStream(30);
       if (audioStream) {
         for (const tr of audioStream.getAudioTracks()) stream.addTrack(tr);
       }
-      const candidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+      const candidates = showcase
+        ? ['video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm']
+        : ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
       const mimeType = candidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
       recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       recorder.ondataavailable = (ev) => {
@@ -515,12 +591,17 @@ export function startTrailerMode(
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'gognitog-trailer-v2-aaa-9x16.webm';
+        const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+        a.download = 'net-nala-' + clipName + '-2027-9x16.' + ext;
         a.click();
-        statusEl.textContent = `SAVED ${(blob.size / 1024 / 1024).toFixed(2)} MB · gognitog-trailer-v2-aaa-9x16.webm`;
+        window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+        statusEl.textContent = 'SAVED ' + (blob.size / 1024 / 1024).toFixed(2) + ' MB · ' + a.download;
       };
       recorder.start(200);
+      playStartMs = performance.now();
+      } catch { recording = false; statusEl.textContent = 'Запись недоступна · просмотр'; }
     }
+    starting = false;
   };
 
   recBtn.onclick = () => void startPlayback(true);
@@ -593,15 +674,17 @@ export function startTrailerMode(
 
   const renderFrame = (dt: number) => {
     if (playing && !manualStepping) {
-      t += dt;
+      t = showcase ? (performance.now() - playStartMs) / 1000 : t + dt;
       statusEl.textContent = `${recording ? 'RECORDING' : 'PREVIEW'}... ${Math.min(DURATION, t).toFixed(1)} / ${DURATION.toFixed(1)}s`;
       if (t >= DURATION) {
         t = DURATION;
         playing = false;
         audio.stopAll();
         if (recording && recorder && recorder.state !== 'inactive') recorder.stop();
-        else statusEl.textContent = 'PREVIEW DONE · 21.0s';
+        else statusEl.textContent = 'PREVIEW DONE · ' + DURATION.toFixed(1) + 's';
         recording = false;
+        prevBtn.disabled = false;
+        recBtn.disabled = !canRecord;
       }
     }
 
@@ -628,7 +711,143 @@ export function startTrailerMode(
     // =========================================================================
     // ACT 0: COLD OPEN — HERO DEPTH-WALK & ANIME SWORD SLASH (0.0 – 1.8s)
     // =========================================================================
-    if (t < 1.8) {
+    if (showcase) {
+      const actionEnd = guestShots.length * shotLength;
+      if (t >= actionEnd) {
+        hideExtras();
+        blackScene = true;
+        cinemaBar = 0;
+        fireOnce('guest_end', () => { audio.sfxSubDrop(); });
+      } else {
+        const i = Math.min(guestShots.length - 1, Math.floor(t / shotLength));
+        const guest = guestShots[i];
+        const local = t - i * shotLength;
+        const u = local / shotLength;
+        const attackAt = secretMontage ? 1.9 : 2.9;
+        const attackAge = local - attackAt;
+        const attacking = attackAge >= 0;
+        const phase = Math.max(0, Math.min(1, attackAge / (shotLength - attackAt)));
+        const col = Color3.FromHexString(guest.accent);
+        loadStage('guest_' + guest.id, guest.level, guest.idx);
+        fireOnce('guest_' + guest.id + '_entry', () => {
+          flashColor = guest.accent; flashAlpha = i ? .38 : .12; shakeMag = 8;
+          if (i) audio.sfxWhoosh();
+        });
+        topBadge = (secretMontage ? 'СЕКРЕТНЫЕ ГОСТИ · ' : 'NET NALA · ') + guest.name + ' · ' + LEVELS[guest.level].name;
+        quoteText = guest.quote; // keep the same line across the entire shot
+        calloutText = attacking ? guest.attack : '';
+        calloutColor = guest.accent;
+        cinemaBar = 72;
+
+        heroRig.setVisible(guest.id === 'hero' || attacking);
+        const gunner = guest.id === 'hero' && attacking && phase > .47;
+        if (guestHeroGunner !== gunner) {
+          guestHeroGunner = gunner;
+          heroRig.setBodyStyle(gunner ? PLAYER_GUNNER_STYLE : PLAYER_KNIGHT_STYLE);
+        }
+        const hx = guest.id === 'hero' ? Math.sin(u * 3) * .48 : -1.7 - Math.sin(phase * Math.PI) * .8;
+        const hz = guest.id === 'hero' ? 1.0 - u * 2.2 : -3.2;
+        heroRig.setPosition(hx, hz, 0);
+        heroRig.setFacing(guest.id === 'hero' ? .15 : .45, guest.id === 'hero' ? -1 : 1);
+        heroRig.setPose(guest.id === 'hero' ? (attacking ? (phase > .47 ? 'fire' : 'attack') : 'walk') : 'roll');
+        heroRig.updateAnimation(dt, guest.id === 'hero' && !attacking ? .74 : .9, 0);
+
+        if (guest.idx !== null) {
+          const bx = guest.id === 'li' && attacking ? Math.sin(phase * Math.PI * 2) * 2.7 : Math.sin(local * .85) * .26;
+          const bz = 2.2 - Math.min(1.2, local * .4) - (attacking ? Math.sin(phase * Math.PI) * .85 : 0);
+          bossRig.setVisible(true);
+          bossRig.setPosition(bx, bz, 0);
+          bossRig.setFacing(guest.id === 'li' && attacking ? Math.cos(phase * Math.PI * 2) : .15, -1);
+          bossRig.setGreetingHeadTalk(!attacking, local);
+          bossRig.setExpression(attacking ? 'roar' : 'smirk');
+          bossRig.setPose(attacking ? (['li','esya','anekim'].includes(guest.id) ? 'attack' : 'cast') : local < .95 ? 'walk' : local > attackAt - .4 ? 'windup' : 'idle');
+          bossRig.atlas.strike(2);
+          if (guest.id === 'gelya') bossRig.setGelyaFrame(attacking ? (phase < .5 ? 7 : 11) : local > attackAt - .4 ? 6 : null);
+          if (guest.id === 'li') {
+            bossRig.setLiBlue(attacking && phase > .55);
+            bossRig.setGelyaFrame(attacking ? (phase < .55 ? 7 : 10) : null);
+          }
+          bossRig.updateAnimation(dt, attacking ? .8 : local < .95 ? .65 : 0, 0);
+        }
+
+        // Choreograph existing game art and effects without modifying combat AI.
+        if (guest.id === 'gelya' && local > attackAt - .65) {
+          guestSun ??= new GelyaSun(scene);
+          fireOnce('gelya_sun_warn', () => guestSun!.warn(new Vector3(0, 0, -1.2), 2.4));
+        }
+        if (attacking) {
+          fireOnce(guest.id + '_strike', () => {
+            audio.sfxSlam();
+            triggerCut(guest.accent, 15);
+            effects.spawnGroundShockwave(0, -1.0, col, 10.1, .83, guest.id === 'roma' || guest.id === 'li');
+            effects.spawnImpactFlare(0, 1.6, -1, col, 3.8, .45);
+            effects.spawnBurst(new Vector3(0, 1.7, -1.0), new Color4(col.r,col.g,col.b,1), new Color4(1,.82,.4,.7), 24, 6, .35, .6);
+            if (guest.id === 'gelya') guestSun?.fire(new Vector3(0, 0, -1.2));
+            if (guest.id === 'gognitog') bossRig.setFlyingHeadMode(true, BODIES.bossHalo, true);
+            if (guest.id === 'hero') effects.spawnSlash(new Vector3(0,0,-1), 0, 1, 4, col);
+          });
+          if (attackAge > .8) fireOnce(guest.id + '_second_strike', () => {
+            audio.sfxWhoosh();
+            effects.spawnSlash(new Vector3(0,0,-.8), 0, -1, 4.4, col);
+            effects.spawnGroundShockwave(0, -1.6, col, 14, .75);
+          });
+          speedLineAlpha = .14 * Math.sin(phase * Math.PI);
+          if (guest.id === 'roma') {
+            danteMesh.setEnabled(true);
+            danteMesh.position.set(1.8 - phase * 3.6, 2.65 + Math.sin(phase * Math.PI) * 3.5, -.8);
+          } else if (guest.id === 'dasha') {
+            yarnRoot.setEnabled(true);
+            yarnRoot.position.set(Math.sin(phase * 2.8) * 2, 2.2, 1 - phase*5.2);
+            yarnRoot.rotation.set(phase * 9, phase * 5, phase * 3);
+            nyusyaMesh.setEnabled(true); nyusyaMesh.position.set(2.1, 1.7, 1.1);
+          } else if (guest.id === 'troakar') {
+            for (let k=0;k<orbs26.length;k++) {
+              const orb=orbs26[k]; const a=k/orbs26.length*Math.PI*2+local*2.7;
+              orb.setEnabled(true);
+              orb.position.set(Math.cos(a)*(2.2+phase*2), 2.7+Math.sin(a*2)*.75, Math.sin(a)*2+1-phase*3.2);
+            }
+            stepUvFrame(orbTex, Math.floor(local*14), 4, 2);
+            mascotMesh.setEnabled(true); mascotMesh.position.set(2.7,3.2,3.5);
+          } else if (guest.id === 'anekim') {
+            cupMesh.setEnabled(true); cupMesh.position.set(Math.sin(local*4)*2, 2.5, -phase*4);
+            brushMesh.setEnabled(true); brushMesh.position.set(2, 2.3+Math.sin(local*6)*.5, .2);
+          } else if (guest.id === 'gognitog') {
+            beamRoot.setEnabled(true); beamRoot.rotation.y = Math.sin(phase*3)*.2;
+            stepUvFrame(beamTex,Math.floor(local*18),2,4);
+          } else if (guest.id === 'esya') {
+            guestSprite('madp1g', () => guestTexture('assets/creatures/madp1g_idle.webp'),3.6,2.1,1.9+Math.sin(local*6)*.5,.9);
+            ESYA_BAGS.forEach((bag,k) => {
+              const angle=local*3+k*2.094;
+              guestSprite('bag'+k,()=>loadEsyaSprite(scene,bag),1.85,Math.sin(angle)*(2+phase),2.1+Math.cos(angle)*.7,.3-phase*3.2);
+            });
+          } else if (guest.id === 'nastasya') {
+            crescPlane.setEnabled(true); crescPlane.position.set(Math.sin(local*3)*1.25,2.0,-phase*7);
+            sigilPlane.setEnabled(true); sigilPlane.position.set(0,.15,-phase*3);
+            sigilMat.emissiveColor=col; sigilPlane.rotation.y=local*.8;
+          } else if (guest.id === 'gelya') {
+            for(let k=0;k<2;k++){
+              const x=(k===0?-1:1)*(2.1-Math.sin(phase*Math.PI)*1.4);
+              guestSprite('creeper'+k,()=>guestTexture('assets/secret/gel/creeper.webp'),1.8,x,.95+Math.abs(Math.sin(local*8+k))*.3,1-phase*4.2);
+            }
+          } else if (guest.id === 'li') {
+            for(let k=0;k<2;k++){
+              const sign=k===0?-1:1;
+              const orc=guestSprite('orc'+k,()=>guestTexture('assets/secret/li/orcs.webp'),4.4,sign*(6-phase*12),2.2,-1.2+k*.8,k*8+2+Math.floor(local*12)%2);
+              orc.scaling.x=-sign;
+            }
+          } else if (guest.id === 'hero') {
+            for (let k=0;k<tracers.length;k++) {
+              tracers[k].setEnabled(phase>.45);
+              tracers[k].position.set(.25+k*.2,1.5,2-k*.9+(local*4%1));
+            }
+          }
+        }
+        camera.position.set(Math.sin(u*2.1-.6)*1.7,3.45+Math.sin(u*Math.PI)*.85,-10.7+u*1.35+(attacking ? -.85 : 0));
+        camera.setTarget(new Vector3(0,2.6,.6));
+        camera.rotation.z=attacking ? Math.sin(phase*Math.PI)*.045 : 0;
+        camera.fov=.90;
+      }
+    } else if (t < 1.8) {
       loadStage('cold_open', 5, null);
       const u = t / 1.8;
       heroRig.setVisible(true);
@@ -1072,7 +1291,7 @@ export function startTrailerMode(
       ctx.fillStyle = gBg;
       ctx.fillRect(0, 0, TW, TH);
       for (const e of embers) {
-        const ey = (e.y - (t - 17.6) * e.vy * 3 + TH * 4) % TH;
+        const ey = (e.y - (t - (showcase ? guestShots.length * shotLength : 17.6)) * e.vy * 3 + TH * 4) % TH;
         const ex = e.x + Math.sin(t * 2 + e.r) * 18;
         ctx.fillStyle = 'rgba(255, 214, 128, 0.65)';
         ctx.beginPath();
@@ -1096,7 +1315,15 @@ export function startTrailerMode(
     }
 
     // Typography
-    if (blackScene) {
+    if (blackScene && showcase) {
+      const title = secretMontage ? 'СЕКРЕТНЫЕ ГОСТИ' : guestShots[0].name;
+      const accent = secretMontage ? '#e6c373' : guestShots[0].accent;
+      drawTextShadow('GOGNITOG HOUSE · NET NALA', TW/2, TH*.25, 'bold 36px Georgia, serif', '#d5b470', '#000', 4, TW-90);
+      drawTextShadow(title, TW/2, TH*.40, 'bold 108px Georgia, serif', '#fff5dc', '#000', 10, TW-90);
+      drawTextShadow('2027', TW/2, TH*.51, 'bold 148px Georgia, serif', accent, '#000', 8);
+      drawStamp('ТУРБОСЛАЙМ ОДОБРЯЕТ', TH*.68, -.09, '#e34b43');
+      drawTextShadow('С НОВЫМ ГОДОМ!', TW/2, TH*.85, 'bold 40px Georgia, serif', '#f0d7a1', '#000', 5);
+    } else if (blackScene) {
       const z = 1 + Math.min(0.06, (t - 17.6) * 0.018);
       ctx.save();
       ctx.translate(TW / 2, TH * 0.38);
@@ -1121,7 +1348,7 @@ export function startTrailerMode(
         ctx.fillRect(0, cinemaBar, TW, 78);
         ctx.fillStyle = '#d5b470';
         ctx.fillRect(0, cinemaBar + 78, TW, 3);
-        drawTextShadow(topBadge, TW / 2, cinemaBar + 39, '900 34px system-ui, sans-serif', '#f5e4be', '#000', 6);
+        drawTextShadow(topBadge, TW / 2, cinemaBar + 39, '900 34px system-ui, sans-serif', '#f5e4be', '#000', 6, TW - 56);
       }
       if (mainTitle) {
         drawTextShadow(mainTitle, TW / 2, TH * 0.44, 'bold 124px Georgia, serif', '#fff5dc', '#000', 14);
@@ -1130,7 +1357,23 @@ export function startTrailerMode(
       if (calloutText) {
         drawTextShadow(calloutText, TW / 2, cinemaBar + 132, '900 42px Georgia, serif', calloutColor, '#000', 10, TW - 80);
       }
-      if (quoteText) {
+      if (quoteText && showcase) {
+        ctx.font = 'bold 46px Georgia, serif';
+        const words = quoteText.split(/\s+/);
+        const lines: string[] = [];
+        let line = '';
+        for (const word of words) {
+          const next = line ? line + ' ' + word : word;
+          if (line && ctx.measureText(next).width > TW-130) { lines.push(line); line = word; }
+          else line = next;
+        }
+        if (line) lines.push(line);
+        const lineH = 58;
+        const top = TH - cinemaBar - 62 - lines.length * lineH;
+        ctx.fillStyle = 'rgba(8, 6, 6, 0.86)';
+        ctx.fillRect(0, top, TW, lines.length*lineH+40);
+        lines.forEach((txt, i) => drawTextShadow(txt, TW/2, top+20+lineH*(i+.5), 'bold 46px Georgia, serif', '#fff5dc', '#000', 7, TW-108));
+      } else if (quoteText) {
         const qy = t >= 11.4 && t < 14.8 ? TH * 0.52 : TH - cinemaBar - 118;
         ctx.fillStyle = 'rgba(8, 6, 6, 0.78)';
         ctx.fillRect(0, qy - 60, TW, 120);
@@ -1175,7 +1418,10 @@ export function startTrailerMode(
     const now = performance.now();
     const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameMs) / 1000));
     lastFrameMs = now;
-    if (!manualStepping) renderFrame(dt);
+    if (!manualStepping && (!showcase || playing || !renderedIdle)) {
+      renderFrame(dt);
+      if (showcase && !playing && scene.isReady()) renderedIdle = true;
+    }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
