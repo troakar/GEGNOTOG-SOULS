@@ -189,12 +189,13 @@ export class Arena {
     this.time += dt;
 
     this.scenery?.update(dt);
+    const aspect = Math.max(0.35, this.scene.getEngine().getAspectRatio(this.camera) || 1);
     if (this.greetingMode) {
       this.lockOnRing.setEnabled(false);
       this.camera.position.set(
         Math.sin(this.time * 0.18) * 0.28,
         2.75 + Math.sin(this.time * 0.25) * 0.04,
-        -6.3,
+        1.5 - 7.8 * (aspect < 1 ? Math.min(1.7, 1 / aspect) : 1),
       );
       this.camera.setTarget(new Vector3(0, 2.35, 1.5));
       return;
@@ -209,9 +210,12 @@ export class Arena {
 
     const cfg=ARENA_CONFIG.camera;
     const dx=bossPos.x-playerPos.x, dz=bossPos.z-playerPos.z;
-    const aspect=this.scene.getEngine().getAspectRatio(this.camera);
-    const mobileZoomMult = this.isMobileViewport ? 1.45 : 1.0;
-    const span=Math.max(Math.abs(dx)/Math.max(1,aspect),Math.abs(dz)*.8);
+    // Keep both fighters in frame on a narrow portrait viewport.
+    // Landscape retains the existing camera tuning.
+    const mobileZoomMult = aspect < 1
+      ? Math.max(0.52, Math.min(1, aspect * 1.3))
+      : this.isMobileViewport ? 1.45 : 1.0;
+    const span=Math.max(Math.abs(dx)/Math.max(0.45,aspect),Math.abs(dz)*.8);
     const spread=Math.min(1,Math.max(0,(span-9)/11));
     const weight=cfg.followFactor-.29*spread;
     const desiredZoom=(lockVisible ? cfg.zoom-.54*spread : 1) * mobileZoomMult;

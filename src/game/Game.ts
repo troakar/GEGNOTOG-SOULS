@@ -261,9 +261,25 @@ export class Game {
     }
     this.assets.startBackgroundPrefetch(this.scene);
 
-    window.addEventListener('resize', () => {
-      this.ps1.onResize();
+    // Safari can report orientation changes before its visual viewport has settled.
+    // Recalculate from the actual canvas layout, not from the Screen Orientation API.
+    let resizeFrame = 0;
+    const queueResize = () => {
+      if (resizeFrame) return;
+      resizeFrame = window.requestAnimationFrame(() => {
+        resizeFrame = 0;
+        this.ps1.onResize();
+      });
+    };
+    window.addEventListener('resize', queueResize);
+    window.visualViewport?.addEventListener('resize', queueResize);
+    window.addEventListener('orientationchange', () => {
+      queueResize();
+      window.setTimeout(queueResize, 250);
     });
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(queueResize).observe(canvas);
+    }
 
     this.engine.runRenderLoop(() => {
       const dt = Math.min(this.engine.getDeltaTime() / 1000, 0.05);

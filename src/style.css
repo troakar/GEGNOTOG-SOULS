@@ -907,51 +907,6 @@ body,
   min-height: 1em;
 }
 
-/* ---------- Portrait Orientation Prompt ---------- */
-#rotate-hint {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  background: rgba(6, 4, 4, 0.94);
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 24px;
-}
-
-.rotate-card {
-  border: 1px solid var(--gold-dim);
-  padding: 28px 24px;
-  background: rgba(18, 14, 12, 0.95);
-  max-width: 300px;
-}
-
-.rotate-icon {
-  font-size: 46px;
-  color: var(--gold);
-  margin-bottom: 10px;
-}
-
-.rotate-title {
-  font-size: 20px;
-  letter-spacing: 0.16em;
-  color: var(--text);
-  margin-bottom: 8px;
-}
-
-.rotate-sub {
-  font-family: var(--font-sans);
-  font-size: 13px;
-  color: var(--text-muted);
-}
-
-@media (orientation: portrait) and (max-width: 720px) and (pointer: coarse) {
-  #rotate-hint {
-    display: flex;
-  }
-}
-
 .settings-panel { width:min(300px,92vw); max-height:76vh; overflow:auto }
 .quality-select { background:#211b16; border:1px solid var(--gold-dim); padding:7px; color:var(--gold); font:inherit }
 .fight-intro {
@@ -1454,4 +1409,65 @@ body,
   font-size: 12px;
   letter-spacing: 0.08em;
   color: var(--gold);
+}
+
+/* Portrait is playable even when the OS/browser keeps orientation locked. */
+@media (orientation: portrait) and (max-width: 720px) {
+  html, body, #app { touch-action: manipulation; }
+
+  .title-overlay { align-items: stretch; }
+  .title-card {
+    width: 100%;
+    max-height: 100%;
+    padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
+    overflow-y: auto;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .hud-player {
+    top: calc(max(12px, env(safe-area-inset-top)) + 48px);
+    left: max(10px, env(safe-area-inset-left));
+    gap: 6px;
+  }
+  .ds-bar-hp { width: min(60vw, 270px); }
+  .ds-bar-stam { width: min(48vw, 210px); }
+  .wep-btn { padding: 5px 6px; font-size: 9px; }
+  .hud-level-badge { display: none; }
+  .event-banner:not(:empty) { top: calc(max(12px, env(safe-area-inset-top)) + 130px); }
+  .hud-boss {
+    width: min(90vw, 640px);
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 144px);
+  }
+  .attack-warning:not(:empty) {
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 200px);
+    white-space: normal;
+    width: 94%;
+    padding: 5px 8px;
+    text-align: center;
+  }
+
+  .joystick-zone {
+    left: max(10px, env(safe-area-inset-left));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    width: 116px;
+    height: 116px;
+  }
+  .joystick-base { width: 106px; height: 106px; }
+  .action-buttons {
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: repeat(2, 60px);
+    gap: 8px;
+  }
+  .action-btn.btn-wep, .action-btn.btn-heal,
+  .action-btn.btn-roll, .action-btn.btn-attack {
+    width: 60px;
+    height: 60px;
+    margin: 0;
+  }
+  .greeting-dock { max-height: 52dvh; overflow-y: auto; touch-action: pan-y; }
+  .greeting-actions { gap: 6px; }
+  .greeting-actions .ds-btn { padding: 10px 12px; font-size: 12px; }
 }
